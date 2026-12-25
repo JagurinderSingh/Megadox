@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
+import sys
 from datetime import date, datetime, timedelta
+from pathlib import Path
+
+# Ensure `src/` is importable on Streamlit Community Cloud without editable install
+_SRC_DIR = str(Path(__file__).resolve().parents[2])
+if _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
 
 import pandas as pd
 import plotly.graph_objects as go
