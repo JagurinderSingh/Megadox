@@ -1,15 +1,21 @@
-"""Megadox Market & On-Demand Backfill Dashboard (Streamlit)."""
+"""Megadox Market Intelligence Terminal (Streamlit Dashboard)."""
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pandas as pd
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 import streamlit as st
 
-from megadox.core.dates import today_ist
+from megadox.core.dates import IST, today_ist
 from megadox.core.db import get_engine
+from megadox.dashboard.analytics import (
+    compute_price_metrics,
+    compute_valuation_percentiles,
+    normalize_to_base_100,
+)
 from megadox.dashboard.backfill import backfill_index_data
 from megadox.dashboard.queries import (
     find_missing_trading_days,
@@ -21,30 +27,195 @@ from megadox.dashboard.queries import (
     load_valuation_history,
 )
 
+# ── Page Config ───────────────────────────────────────────────────────────────
 st.set_page_config(
-    page_title="Megadox — NSE Index Analytics",
+    page_title="Megadox · NSE Market Terminal",
     page_icon="📊",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-# Subtle clean styling
+# ── Design System CSS ─────────────────────────────────────────────────────────
+PALETTE = {
+    "bg": "#0B0F17",
+    "surface": "#111827",
+    "surface_alt": "#161F30",
+    "border": "rgba(148, 163, 184, 0.16)",
+    "text": "#F3F4F6",
+    "muted": "#94A3B8",
+    "emerald": "#10B981",
+    "red": "#EF4444",
+    "amber": "#F59E0B",
+    "cyan": "#38BDF8",
+    "violet": "#A78BFA",
+}
+
+COMPARE_COLORS = ["#10B981", "#38BDF8", "#F59E0B", "#A78BFA", "#FB7185"]
+
 st.markdown(
     """
     <style>
-    .block-container { padding-top: 1.5rem; padding-bottom: 2rem; }
-    div[data-testid="stMetric"] {
-        background: rgba(128, 128, 128, 0.08);
-        border: 1px solid rgba(128, 128, 128, 0.2);
-        border-radius: 10px;
-        padding: 0.75rem 1rem;
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+    html, body, [class*="css"] {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     }
+    .block-container {
+        padding-top: 1.25rem;
+        padding-bottom: 2.5rem;
+        max-width: 1480px;
+    }
+
+    /* Sidebar polish */
+    section[data-testid="stSidebar"] {
+        background: linear-gradient(180deg, #0D1320 0%, #090D16 100%);
+        border-right: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    .brand-box {
+        padding: 0.25rem 0 1rem 0;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+        margin-bottom: 1rem;
+    }
+    .brand-title {
+        font-size: 1.28rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        color: #F8FAFC;
+        margin: 0;
+    }
+    .brand-sub {
+        font-size: 0.7rem;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        color: #10B981;
+        text-transform: uppercase;
+        margin-top: 0.15rem;
+    }
+
+    /* Hero header */
+    .hero-card {
+        background: linear-gradient(135deg, rgba(16, 185, 129, 0.09) 0%, rgba(17, 24, 39, 0.92) 45%, rgba(56, 189, 248, 0.06) 100%);
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        border-radius: 14px;
+        padding: 1.1rem 1.4rem;
+        margin-bottom: 1rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+    }
+    .hero-name {
+        font-size: 1.55rem;
+        font-weight: 700;
+        color: #F8FAFC;
+        margin: 0;
+        line-height: 1.2;
+    }
+    .hero-meta {
+        font-size: 0.82rem;
+        color: #94A3B8;
+        margin-top: 0.25rem;
+    }
+    .pill-row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+    .pill {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.72rem;
+        font-weight: 500;
+        padding: 0.3rem 0.65rem;
+        border-radius: 999px;
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        background: rgba(15, 23, 42, 0.75);
+        color: #CBD5E1;
+    }
+    .pill-ok {
+        border-color: rgba(16, 185, 129, 0.4);
+        background: rgba(16, 185, 129, 0.12);
+        color: #34D399;
+    }
+    .pill-warn {
+        border-color: rgba(245, 158, 11, 0.4);
+        background: rgba(245, 158, 11, 0.12);
+        color: #FBBF24;
+    }
+    .pill-danger {
+        border-color: rgba(239, 68, 68, 0.4);
+        background: rgba(239, 68, 68, 0.12);
+        color: #F87171;
+    }
+
+    /* KPI cards */
+    .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+    }
+    .kpi-card {
+        background: #111827;
+        border: 1px solid rgba(148, 163, 184, 0.14);
+        border-top: 2px solid rgba(16, 185, 129, 0.55);
+        border-radius: 12px;
+        padding: 0.85rem 1rem;
+    }
+    .kpi-card.neutral { border-top-color: rgba(56, 189, 248, 0.5); }
+    .kpi-card.warn { border-top-color: rgba(245, 158, 11, 0.55); }
+    .kpi-card.danger { border-top-color: rgba(239, 68, 68, 0.55); }
+    .kpi-label {
+        font-size: 0.7rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: #94A3B8;
+        margin-bottom: 0.3rem;
+    }
+    .kpi-value {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 1.38rem;
+        font-weight: 600;
+        color: #F8FAFC;
+        line-height: 1.2;
+    }
+    .kpi-delta {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.76rem;
+        margin-top: 0.25rem;
+    }
+    .pos { color: #34D399; }
+    .neg { color: #F87171; }
+    .muted { color: #94A3B8; }
+
+    /* Tabs */
+    .stTabs [data-baseweb="tab-list"] {
+        gap: 0.4rem;
+        background: #0F172A;
+        padding: 0.32rem;
+        border-radius: 10px;
+        border: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    .stTabs [data-baseweb="tab"] {
+        height: 2.35rem;
+        border-radius: 8px;
+        padding: 0 1rem;
+        font-size: 0.84rem;
+        font-weight: 500;
+        color: #94A3B8;
+    }
+    .stTabs [aria-selected="true"] {
+        background: rgba(16, 185, 129, 0.16) !important;
+        color: #ECFDF5 !important;
+        border: 1px solid rgba(16, 185, 129, 0.32);
+    }
+
+    /* Hide default Streamlit footer */
+    footer { visibility: hidden; }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
 
+# ── Cached DB Layer ───────────────────────────────────────────────────────────
 @st.cache_resource
 def get_db_engine():
     return get_engine()
@@ -80,6 +251,45 @@ def cached_health() -> list[dict[str, object]]:
     return load_pipeline_health(get_db_engine())
 
 
+# ── UI Helpers ────────────────────────────────────────────────────────────────
+def _base_layout(height: int, title: str | None = None) -> dict[str, object]:
+    return dict(
+        template="plotly_dark",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(17,24,39,0.55)",
+        font=dict(family="Inter, sans-serif", color="#E2E8F0", size=12),
+        title=dict(text=title or "", x=0.01, font=dict(size=14, color="#F8FAFC")),
+        height=height,
+        margin=dict(l=16, r=16, t=44 if title else 22, b=18),
+        hovermode="x unified",
+        xaxis=dict(gridcolor="rgba(148,163,184,0.08)", zeroline=False),
+        yaxis=dict(gridcolor="rgba(148,163,184,0.08)", zeroline=False),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+    )
+
+
+def _kpi_card(
+    label: str,
+    value: str,
+    subtext: str = "",
+    sub_class: str = "muted",
+    accent: str = "",
+) -> str:
+    return (
+        f'<div class="kpi-card {accent}">'
+        f'<div class="kpi-label">{label}</div>'
+        f'<div class="kpi-value">{value}</div>'
+        f'<div class="kpi-delta {sub_class}">{subtext}</div>'
+        f"</div>"
+    )
+
+
+def _fmt_num(val: float | None, decimals: int = 2, suffix: str = "") -> str:
+    if val is None or pd.isna(val):
+        return "—"
+    return f"{val:,.{decimals}f}{suffix}"
+
+
 def _run_backfill_with_ui(
     index_id: int,
     index_name: str,
@@ -87,13 +297,13 @@ def _run_backfill_with_ui(
     end_date: date,
     data_type: str,
 ) -> None:
-    """Run on-demand NSE backfill while streaming live extraction status."""
+    """Run on-demand NSE backfill while streaming live chunk-by-chunk progress."""
     lock_key = f"backfill_done_{data_type}_{index_id}_{start_date}_{end_date}"
     if st.session_state.get(lock_key):
         return
 
     with st.status(
-        f"Fetching missing {data_type} data for **{index_name}** from backend...",
+        f"Extracting missing **{data_type}** data for **{index_name}** from NSE India...",
         expanded=True,
     ) as status:
         progress = st.progress(0.0)
@@ -106,17 +316,17 @@ def _run_backfill_with_ui(
             stage = str(event.get("stage", ""))
             if stage == "fetching":
                 lines.append(
-                    f"⏳ Chunk {chunk}/{total} — requesting `{event.get('range')}` "
-                    f"from **{event.get('source')}**..."
+                    f"⏳ **Chunk {chunk}/{total}** · Requesting `{event.get('range')}` "
+                    f"from `{event.get('source')}`"
                 )
             elif stage == "stored":
                 lines.append(
-                    f"✅ Chunk {chunk}/{total} — extracted **{event.get('fetched')}** rows, "
-                    f"stored **{event.get('written')}** rows in CockroachDB."
+                    f"✅ **Chunk {chunk}/{total}** · Extracted **{event.get('fetched')}** rows → "
+                    f"stored **{event.get('written')}** rows in CockroachDB"
                 )
                 progress.progress(chunk / total)
             elif stage == "error":
-                lines.append(f"⚠️ Chunk {chunk}/{total} — {event.get('message')}")
+                lines.append(f"⚠️ **Chunk {chunk}/{total}** · {event.get('message')}")
                 progress.progress(chunk / total)
             log_box.markdown("\n\n".join(lines[-8:]))
 
@@ -134,7 +344,7 @@ def _run_backfill_with_ui(
         if result["errors"]:
             status.update(
                 label=(
-                    f"Synced {result['written']} {data_type} rows with "
+                    f"Synced {result['written']} {data_type} row(s) with "
                     f"{len(result['errors'])} warning(s)."
                 ),
                 state="complete",
@@ -142,8 +352,8 @@ def _run_backfill_with_ui(
         else:
             status.update(
                 label=(
-                    f"Synced {result['written']} {data_type} rows from NSE India "
-                    "and cached in CockroachDB."
+                    f"Cached {result['written']} {data_type} row(s) from NSE India "
+                    "into CockroachDB."
                 ),
                 state="complete",
             )
@@ -152,30 +362,49 @@ def _run_backfill_with_ui(
     st.cache_data.clear()
 
 
-def _render_header() -> None:
-    st.title("📊 Megadox — NSE Index Analytics")
-    st.caption(
-        "Cache-aside market dashboard backed by CockroachDB with on-demand NSE India backfill."
-    )
+def _resolve_preset_dates(preset: str, today: date) -> tuple[date, date]:
+    if preset == "1M":
+        return today - timedelta(days=30), today
+    if preset == "3M":
+        return today - timedelta(days=90), today
+    if preset == "6M":
+        return today - timedelta(days=182), today
+    if preset == "1Y":
+        return today - timedelta(days=365), today
+    if preset == "YTD":
+        return date(today.year, 1, 1), today
+    return today - timedelta(days=90), today
 
 
+# ── Main App ──────────────────────────────────────────────────────────────────
 def main() -> None:
-    _render_header()
+    now_ist = datetime.now(IST)
+    today = today_ist()
+
+    with st.sidebar:
+        st.markdown(
+            """
+            <div class="brand-box">
+                <div class="brand-title">📊 MEGADOX</div>
+                <div class="brand-sub">NSE Market Intelligence</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
     try:
         indices_df = cached_indices()
     except Exception as exc:
         st.error(f"Could not connect to CockroachDB: {exc}")
-        st.info("Check `.env` (`database_password_cockroach_db` or `DB_URL`) and retry.")
+        st.info("Configure `.env` (`database_password_cockroach_db` or `DB_URL`) and reload.")
         return
 
     if indices_df.empty:
-        st.warning("`index_metadata` is empty. Seed the table before using the dashboard.")
+        st.warning("`index_metadata` is empty. Seed the table before using the terminal.")
         return
 
-    # ── Sidebar controls ──────────────────────────────────────────────────────
+    # ── Sidebar Controls ──────────────────────────────────────────────────────
     with st.sidebar:
-        st.header("Controls")
         labels = [
             f"{int(row.index_id)} — {row.index_long_name}"
             for row in indices_df.itertuples()
@@ -184,206 +413,467 @@ def main() -> None:
             (i for i, lbl in enumerate(labels) if "NIFTY 50" in lbl and "NIFTY 500" not in lbl),
             0,
         )
-        selected_label = st.selectbox("Select Index", labels, index=default_idx)
-        selected_pos = labels.index(selected_label)
-        selected_row = indices_df.iloc[selected_pos]
+        selected_label = st.selectbox("Primary Index", labels, index=default_idx)
+        selected_row = indices_df.iloc[labels.index(selected_label)]
         index_id = int(selected_row["index_id"])
         index_name = str(selected_row["index_long_name"])
 
-        default_end = today_ist()
-        default_start = default_end - timedelta(days=90)
-        date_range = st.date_input(
-            "Date Range",
-            value=(default_start, default_end),
-            max_value=default_end,
+        preset = st.radio(
+            "Timeframe",
+            options=["1M", "3M", "6M", "1Y", "YTD", "Custom"],
+            index=1,
+            horizontal=True,
         )
-        if isinstance(date_range, tuple) and len(date_range) == 2:
-            start_date, end_date = date_range
+        if preset == "Custom":
+            picked = st.date_input(
+                "Custom Date Range",
+                value=(today - timedelta(days=90), today),
+                max_value=today,
+            )
+            if isinstance(picked, tuple) and len(picked) == 2:
+                start_date, end_date = picked
+            else:
+                start_date, end_date = today - timedelta(days=90), today
         else:
-            start_date, end_date = default_start, default_end
+            start_date, end_date = _resolve_preset_dates(preset, today)
 
-        auto_fetch = st.toggle(
-            "Auto-fetch missing data from NSE",
-            value=False,
-            help="When enabled, automatically fetches missing trading days from NSE and stores them in CockroachDB.",
+        peer_options = [lbl for lbl in labels if lbl != selected_label]
+        compare_labels = st.multiselect(
+            "Compare Peers (up to 4)",
+            options=peer_options,
+            max_selections=4,
+            placeholder="Add indices to compare...",
         )
-        manual_sync = st.button("🔄 Sync Missing Data Now", use_container_width=True)
 
         st.divider()
-        st.caption(f"Index ID: `{index_id}`")
-        st.caption(f"Last Source: `{selected_row.get('source') or 'N/A'}`")
+        st.markdown("##### Data Sync")
+        auto_fetch = st.toggle(
+            "Auto-fetch missing days",
+            value=False,
+            help="Automatically query NSE India for missing trading days and cache them in CockroachDB.",
+        )
+        col_sync, col_clr = st.columns([3, 2])
+        manual_sync = col_sync.button("🔄 Sync Data", use_container_width=True, type="primary")
+        if col_clr.button("Clear Cache", use_container_width=True):
+            st.cache_data.clear()
+            for k in list(st.session_state.keys()):
+                if str(k).startswith("backfill_done_"):
+                    del st.session_state[k]
+            st.rerun()
 
-    # ── Load DB cache ─────────────────────────────────────────────────────────
+        st.divider()
+        st.caption(f"Index ID: `{index_id}` · Source: `{selected_row.get('source') or 'N/A'}`")
+        st.caption(f"IST Clock: `{now_ist.strftime('%d %b %Y · %H:%M IST')}`")
+
+    # ── Load Cached Data & Detect Gaps ────────────────────────────────────────
     price_df = cached_prices(index_id, start_date, end_date)
     val_df = cached_valuations(index_id, start_date, end_date)
 
-    existing_price_dates = (
-        pd.to_datetime(price_df["trade_date"]).dt.date.tolist() if not price_df.empty else []
-    )
-    existing_val_dates = (
-        pd.to_datetime(val_df["trade_date"]).dt.date.tolist() if not val_df.empty else []
-    )
-    missing_price_days = find_missing_trading_days(existing_price_dates, start_date, end_date)
-    missing_val_days = find_missing_trading_days(existing_val_dates, start_date, end_date)
+    existing_p = pd.to_datetime(price_df["trade_date"]).dt.date.tolist() if not price_df.empty else []
+    existing_v = pd.to_datetime(val_df["trade_date"]).dt.date.tolist() if not val_df.empty else []
+    missing_p = find_missing_trading_days(existing_p, start_date, end_date)
+    missing_v = find_missing_trading_days(existing_v, start_date, end_date)
 
-    # ── On-demand backfill when gaps exist ────────────────────────────────────
-    should_sync = manual_sync or (auto_fetch and (missing_price_days or missing_val_days))
-    if should_sync and (missing_price_days or missing_val_days):
-        if missing_price_days:
-            _run_backfill_with_ui(
-                index_id,
-                index_name,
-                min(missing_price_days),
-                max(missing_price_days),
-                "price",
-            )
-        if missing_val_days:
-            _run_backfill_with_ui(
-                index_id,
-                index_name,
-                min(missing_val_days),
-                max(missing_val_days),
-                "valuation",
-            )
+    # ── On-Demand Cache-Aside Backfill ────────────────────────────────────────
+    should_sync = manual_sync or (auto_fetch and (missing_p or missing_v))
+    if should_sync and (missing_p or missing_v):
+        if missing_p:
+            _run_backfill_with_ui(index_id, index_name, min(missing_p), max(missing_p), "price")
+        if missing_v:
+            _run_backfill_with_ui(index_id, index_name, min(missing_v), max(missing_v), "valuation")
         price_df = cached_prices(index_id, start_date, end_date)
         val_df = cached_valuations(index_id, start_date, end_date)
-        existing_price_dates = (
-            pd.to_datetime(price_df["trade_date"]).dt.date.tolist() if not price_df.empty else []
-        )
-        missing_price_days = find_missing_trading_days(existing_price_dates, start_date, end_date)
+        existing_p = pd.to_datetime(price_df["trade_date"]).dt.date.tolist() if not price_df.empty else []
+        existing_v = pd.to_datetime(val_df["trade_date"]).dt.date.tolist() if not val_df.empty else []
+        missing_p = find_missing_trading_days(existing_p, start_date, end_date)
+        missing_v = find_missing_trading_days(existing_v, start_date, end_date)
 
-    # ── Cache status banner ───────────────────────────────────────────────────
-    if not missing_price_days and not missing_val_days:
-        st.success(f"Loaded **{index_name}** directly from CockroachDB cache (no missing days).")
-    else:
-        st.info(
-            f"**{len(missing_price_days)}** missing price day(s) and "
-            f"**{len(missing_val_days)}** missing valuation day(s) detected for "
-            f"`{start_date}` → `{end_date}`. Click **Sync Missing Data Now** in the sidebar "
-            "to fetch them from NSE India and cache them in CockroachDB."
-        )
-
-    tab_price, tab_val, tab_health = st.tabs(
-        ["📈 Price & OHLC", "💎 Valuation (PE / PB / Yield)", "🩺 Market & Pipeline Health"]
+    # ── Hero Header ───────────────────────────────────────────────────────────
+    total_missing = len(missing_p) + len(missing_v)
+    cache_pill = (
+        '<span class="pill pill-ok">● DB CACHE COMPLETE</span>'
+        if total_missing == 0
+        else f'<span class="pill pill-warn">◐ {len(missing_p)}P / {len(missing_v)}V DAYS MISSING</span>'
+    )
+    st.markdown(
+        f"""
+        <div class="hero-card">
+            <div>
+                <div class="hero-name">{index_name}</div>
+                <div class="hero-meta">
+                    Window: {start_date.strftime('%d %b %Y')} → {end_date.strftime('%d %b %Y')}
+                    · {len(price_df)} price bars · {len(val_df)} valuation observations
+                </div>
+            </div>
+            <div class="pill-row">
+                <span class="pill">ID #{index_id}</span>
+                {cache_pill}
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
-    # ── Tab 1: Price & OHLC ───────────────────────────────────────────────────
+    tab_price, tab_val, tab_compare, tab_health = st.tabs(
+        ["📈 Price & Momentum", "💎 Valuation Zone", "⚖️ Relative Compare", "🩺 Market & Pipeline"]
+    )
+
+    # ── Tab 1: Price & Momentum ───────────────────────────────────────────────
     with tab_price:
         if price_df.empty:
-            st.info("No price rows cached for this range yet.")
+            st.info(
+                f"No price data cached for **{index_name}** in `{start_date}` → `{end_date}`. "
+                "Click **Sync Data** in the sidebar to extract it from NSE India."
+            )
         else:
-            latest = price_df.iloc[-1]
-            prev = price_df.iloc[-2] if len(price_df) > 1 else latest
-            close_val = float(latest["close_price"]) if pd.notna(latest["close_price"]) else 0.0
-            prev_val = float(prev["close_price"]) if pd.notna(prev["close_price"]) else close_val
-            pct_chg = ((close_val - prev_val) / prev_val * 100.0) if prev_val else 0.0
+            p_df = price_df.copy()
+            for col in ["open_price", "high_price", "low_price", "close_price", "shares_traded", "turnover_inr_cr"]:
+                p_df[col] = pd.to_numeric(p_df[col], errors="coerce")
+            p_df["sma_20"] = p_df["close_price"].rolling(20, min_periods=5).mean()
+            p_df["sma_50"] = p_df["close_price"].rolling(50, min_periods=10).mean()
 
-            c1, c2, c3, c4 = st.columns(4)
-            c1.metric("Latest Close", f"{close_val:,.2f}", f"{pct_chg:+.2f}%")
-            c2.metric("High", f"{float(latest['high_price']):,.2f}" if pd.notna(latest["high_price"]) else "—")
-            c3.metric("Low", f"{float(latest['low_price']):,.2f}" if pd.notna(latest["low_price"]) else "—")
-            c4.metric(
-                "Turnover (₹ Cr)",
-                f"{float(latest['turnover_inr_cr']):,.2f}" if pd.notna(latest["turnover_inr_cr"]) else "—",
+            metrics = compute_price_metrics(
+                p_df["close_price"].tolist(),
+                p_df["high_price"].tolist(),
+                p_df["low_price"].tolist(),
+                p_df["turnover_inr_cr"].tolist(),
+            )
+            d_chg = metrics["daily_change_pct"] or 0.0
+            p_ret = metrics["period_return_pct"] or 0.0
+            mdd = metrics["max_drawdown_pct"]
+
+            cards = [
+                _kpi_card(
+                    "Latest Close",
+                    _fmt_num(metrics["latest_close"]),
+                    f"{d_chg:+.2f}% 1D",
+                    "pos" if d_chg >= 0 else "neg",
+                    "" if d_chg >= 0 else "danger",
+                ),
+                _kpi_card(
+                    "Window Return",
+                    f"{p_ret:+.2f}%",
+                    f"{preset} performance",
+                    "pos" if p_ret >= 0 else "neg",
+                    "" if p_ret >= 0 else "danger",
+                ),
+                _kpi_card(
+                    "Range (High / Low)",
+                    _fmt_num(metrics["period_high"], 0),
+                    f"Low: {_fmt_num(metrics['period_low'], 0)}",
+                    "muted",
+                    "neutral",
+                ),
+                _kpi_card(
+                    "Max Drawdown",
+                    f"{mdd:.2f}%" if mdd is not None else "—",
+                    "Peak-to-trough",
+                    "neg" if (mdd is not None and mdd < -5) else "muted",
+                    "danger" if (mdd is not None and mdd < -10) else "warn",
+                ),
+                _kpi_card(
+                    "Ann. Volatility",
+                    _fmt_num(metrics["ann_volatility_pct"], 1, "%"),
+                    f"Avg Turnover: ₹{_fmt_num(metrics['avg_turnover'], 1)} Cr",
+                    "muted",
+                    "neutral",
+                ),
+            ]
+            st.markdown(f'<div class="kpi-grid">{"".join(cards)}</div>', unsafe_allow_html=True)
+
+            # Dual-panel Candlestick + Moving Averages + Turnover
+            fig = make_subplots(
+                rows=2,
+                cols=1,
+                shared_xaxes=True,
+                vertical_spacing=0.05,
+                row_heights=[0.74, 0.26],
+            )
+            fig.add_trace(
+                go.Candlestick(
+                    x=p_df["trade_date"],
+                    open=p_df["open_price"],
+                    high=p_df["high_price"],
+                    low=p_df["low_price"],
+                    close=p_df["close_price"],
+                    increasing_line_color=PALETTE["emerald"],
+                    decreasing_line_color=PALETTE["red"],
+                    increasing_fillcolor=PALETTE["emerald"],
+                    decreasing_fillcolor=PALETTE["red"],
+                    name="OHLC",
+                ),
+                row=1,
+                col=1,
+            )
+            if p_df["sma_20"].notna().any():
+                fig.add_trace(
+                    go.Scatter(
+                        x=p_df["trade_date"],
+                        y=p_df["sma_20"],
+                        mode="lines",
+                        name="SMA 20",
+                        line=dict(color=PALETTE["cyan"], width=1.6),
+                    ),
+                    row=1,
+                    col=1,
+                )
+            if p_df["sma_50"].notna().any():
+                fig.add_trace(
+                    go.Scatter(
+                        x=p_df["trade_date"],
+                        y=p_df["sma_50"],
+                        mode="lines",
+                        name="SMA 50",
+                        line=dict(color=PALETTE["amber"], width=1.6, dash="dot"),
+                    ),
+                    row=1,
+                    col=1,
+                )
+
+            bar_colors = [
+                "rgba(16,185,129,0.55)" if (c >= o) else "rgba(239,68,68,0.55)"
+                for o, c in zip(p_df["open_price"].fillna(0), p_df["close_price"].fillna(0))
+            ]
+            fig.add_trace(
+                go.Bar(
+                    x=p_df["trade_date"],
+                    y=p_df["turnover_inr_cr"],
+                    marker_color=bar_colors,
+                    name="Turnover (₹ Cr)",
+                    showlegend=False,
+                ),
+                row=2,
+                col=1,
             )
 
-            fig = go.Figure(
-                data=[
-                    go.Candlestick(
-                        x=price_df["trade_date"],
-                        open=price_df["open_price"],
-                        high=price_df["high_price"],
-                        low=price_df["low_price"],
-                        close=price_df["close_price"],
-                        name=index_name,
-                    )
-                ]
-            )
-            fig.update_layout(
-                title=f"{index_name} — OHLC Price History",
-                xaxis_rangeslider_visible=False,
-                height=440,
-                margin=dict(l=20, r=20, t=50, b=20),
-            )
+            layout = _base_layout(540, f"{index_name} — Price Action & Turnover")
+            layout["xaxis_rangeslider_visible"] = False
+            fig.update_layout(**layout)
+            fig.update_yaxes(title_text="Index", row=1, col=1, gridcolor="rgba(148,163,184,0.08)")
+            fig.update_yaxes(title_text="₹ Cr", row=2, col=1, gridcolor="rgba(148,163,184,0.08)")
+            fig.update_xaxes(rangeslider_visible=False, row=1, col=1)
             st.plotly_chart(fig, use_container_width=True)
 
-            with st.expander("Raw Price Data"):
-                st.dataframe(price_df, use_container_width=True)
+            col_dl, _ = st.columns([2, 6])
+            col_dl.download_button(
+                "⬇ Download Price CSV",
+                data=p_df.to_csv(index=False).encode("utf-8"),
+                file_name=f"megadox_price_{index_id}_{start_date}_{end_date}.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+            with st.expander("View Raw Price Ledger"):
+                st.dataframe(p_df.sort_values("trade_date", ascending=False), use_container_width=True, hide_index=True)
 
-    # ── Tab 2: Valuation ──────────────────────────────────────────────────────
+    # ── Tab 2: Valuation Zone ─────────────────────────────────────────────────
     with tab_val:
         if val_df.empty:
-            st.info("No valuation rows cached for this range yet.")
+            st.info(
+                f"No valuation data cached for **{index_name}** in `{start_date}` → `{end_date}`. "
+                "Click **Sync Data** in the sidebar to fetch PE / PB / Dividend Yield from NSE India."
+            )
         else:
-            latest_v = val_df.iloc[-1]
-            c1, c2, c3 = st.columns(3)
-            c1.metric("P/E Ratio", f"{float(latest_v['pe_ratio']):.2f}" if pd.notna(latest_v["pe_ratio"]) else "—")
-            c2.metric("P/B Ratio", f"{float(latest_v['pb_ratio']):.2f}" if pd.notna(latest_v["pb_ratio"]) else "—")
-            c3.metric("Div Yield (%)", f"{float(latest_v['div_yield']):.2f}%" if pd.notna(latest_v["div_yield"]) else "—")
+            v_df = val_df.copy()
+            for col in ["pe_ratio", "pb_ratio", "div_yield"]:
+                v_df[col] = pd.to_numeric(v_df[col], errors="coerce")
 
-            for col, label in [("pe_ratio", "P/E Ratio"), ("pb_ratio", "P/B Ratio"), ("div_yield", "Dividend Yield (%)")]:
-                series = pd.to_numeric(val_df[col], errors="coerce").dropna()
+            specs = [
+                ("pe_ratio", "P/E Ratio", False, PALETTE["cyan"], ""),
+                ("pb_ratio", "P/B Ratio", False, PALETTE["violet"], ""),
+                ("div_yield", "Dividend Yield", True, PALETTE["emerald"], "%"),
+            ]
+
+            val_cards: list[str] = []
+            summary_rows: list[dict[str, object]] = []
+            stats_map: dict[str, dict[str, float | str | None]] = {}
+
+            for col, label, higher_cheaper, _color, suffix in specs:
+                st_dict = compute_valuation_percentiles(v_df[col].tolist(), higher_is_cheaper=higher_cheaper)
+                stats_map[col] = st_dict
+                pct_rank = st_dict["percentile_rank"]
+                zone = str(st_dict["zone"])
+                if zone in {"Undervalued", "Attractive"}:
+                    sub_cls, acc = "pos", ""
+                elif zone in {"Rich", "Stretch / Low Yield"}:
+                    sub_cls, acc = "neg", "danger"
+                else:
+                    sub_cls, acc = "muted", "neutral"
+
+                val_cards.append(
+                    _kpi_card(
+                        label,
+                        _fmt_num(st_dict["latest"], 2, suffix),  # type: ignore[arg-type]
+                        f"{zone} · P{pct_rank:.0f}" if pct_rank is not None else zone,
+                        sub_cls,
+                        acc,
+                    )
+                )
+                summary_rows.append(
+                    {
+                        "Metric": label,
+                        "Current": _fmt_num(st_dict["latest"], 2, suffix),  # type: ignore[arg-type]
+                        "P25": _fmt_num(st_dict["p25"], 2, suffix),  # type: ignore[arg-type]
+                        "Median": _fmt_num(st_dict["median"], 2, suffix),  # type: ignore[arg-type]
+                        "P75": _fmt_num(st_dict["p75"], 2, suffix),  # type: ignore[arg-type]
+                        "Percentile": f"{pct_rank:.1f}%" if pct_rank is not None else "—",
+                        "Zone": zone,
+                    }
+                )
+
+            st.markdown(f'<div class="kpi-grid">{"".join(val_cards)}</div>', unsafe_allow_html=True)
+
+            for col, label, _higher_cheaper, color, suffix in specs:
+                series = v_df[col].dropna()
                 if series.empty:
                     continue
+                st_dict = stats_map[col]
                 vfig = go.Figure()
-                vfig.add_trace(
-                    go.Scatter(x=val_df["trade_date"], y=val_df[col], mode="lines", name=label)
-                )
-                if len(series) >= 5:
-                    vfig.add_hline(
-                        y=float(series.median()),
-                        line_dash="dash",
-                        annotation_text=f"Median ({series.median():.2f})",
+                p25, med, p75 = st_dict["p25"], st_dict["median"], st_dict["p75"]
+                if len(series) >= 5 and p25 is not None and p75 is not None:
+                    vfig.add_hrect(
+                        y0=float(p25),
+                        y1=float(p75),
+                        fillcolor="rgba(148,163,184,0.10)",
+                        line_width=0,
+                        annotation_text="Fair Value Band (P25–P75)",
+                        annotation_position="top left",
+                        annotation_font=dict(size=10, color="#94A3B8"),
                     )
-                vfig.update_layout(
-                    title=f"{index_name} — {label}",
-                    height=290,
-                    margin=dict(l=20, r=20, t=45, b=20),
+                vfig.add_trace(
+                    go.Scatter(
+                        x=v_df["trade_date"],
+                        y=v_df[col],
+                        mode="lines",
+                        name=label,
+                        line=dict(color=color, width=2.1),
+                    )
                 )
+                if len(series) >= 5 and med is not None:
+                    vfig.add_hline(
+                        y=float(med),
+                        line_dash="dash",
+                        line_color="rgba(248,250,252,0.5)",
+                        annotation_text=f"Median {float(med):.2f}{suffix}",
+                        annotation_position="bottom right",
+                    )
+                vfig.update_layout(**_base_layout(270, f"{index_name} — {label}"))
                 st.plotly_chart(vfig, use_container_width=True)
 
-            with st.expander("Raw Valuation Data"):
-                st.dataframe(val_df, use_container_width=True)
+            st.dataframe(pd.DataFrame(summary_rows), use_container_width=True, hide_index=True)
 
-    # ── Tab 3: Market & Pipeline Health ───────────────────────────────────────
+    # ── Tab 3: Relative Compare ───────────────────────────────────────────────
+    with tab_compare:
+        if not compare_labels:
+            st.info(
+                "Select up to **4 peer indices** under **Compare Peers** in the sidebar "
+                "to plot normalized (base = 100) relative performance."
+            )
+        else:
+            compare_fig = go.Figure()
+            cmp_rows: list[dict[str, object]] = []
+
+            to_plot: list[tuple[int, str, pd.DataFrame]] = [(index_id, index_name, price_df)]
+            for lbl in compare_labels:
+                row = indices_df.iloc[labels.index(lbl)]
+                cid = int(row["index_id"])
+                cname = str(row["index_long_name"])
+                cdf = cached_prices(cid, start_date, end_date)
+                to_plot.append((cid, cname, cdf))
+
+            for idx, (_cid, cname, cdf) in enumerate(to_plot):
+                if cdf.empty:
+                    cmp_rows.append({"Index": cname, "Bars": 0, "Return": "—", "Max DD": "—", "Ann. Vol": "—"})
+                    continue
+                closes = pd.to_numeric(cdf["close_price"], errors="coerce").tolist()
+                rebased = normalize_to_base_100(closes)
+                m = compute_price_metrics(closes)
+                compare_fig.add_trace(
+                    go.Scatter(
+                        x=cdf["trade_date"],
+                        y=rebased,
+                        mode="lines",
+                        name=cname,
+                        line=dict(color=COMPARE_COLORS[idx % len(COMPARE_COLORS)], width=2.4 if idx == 0 else 1.8),
+                    )
+                )
+                cmp_rows.append(
+                    {
+                        "Index": cname,
+                        "Bars": len(cdf),
+                        "Return": f"{(m['period_return_pct'] or 0.0):+.2f}%",
+                        "Max DD": f"{m['max_drawdown_pct']:.2f}%" if m["max_drawdown_pct"] is not None else "—",
+                        "Ann. Vol": _fmt_num(m["ann_volatility_pct"], 1, "%"),
+                    }
+                )
+
+            compare_fig.add_hline(y=100.0, line_dash="dash", line_color="rgba(148,163,184,0.4)")
+            compare_fig.update_layout(**_base_layout(430, "Relative Performance (Rebased to 100)"))
+            st.plotly_chart(compare_fig, use_container_width=True)
+            st.dataframe(pd.DataFrame(cmp_rows), use_container_width=True, hide_index=True)
+
+    # ── Tab 4: Market & Pipeline Health ───────────────────────────────────────
     with tab_health:
         health = cached_health()
-        cols = st.columns(len(health))
-        for col, item in zip(cols, health):
-            col.metric(
+        h_cards = [
+            _kpi_card(
                 str(item["table"]),
-                f"{int(item['row_count']):,} rows",
+                f"{int(item['row_count']):,}",
                 f"Latest: {item['latest_date'] or 'N/A'}",
+                "pos" if int(item["row_count"]) > 0 else "neg",
+                "" if int(item["row_count"]) > 0 else "danger",
             )
+            for item in health
+        ]
+        st.markdown(f'<div class="kpi-grid">{"".join(h_cards)}</div>', unsafe_allow_html=True)
 
         vix_df = cached_vix(start_date, end_date)
         ad_df = cached_adv_dec(start_date, end_date)
 
         left, right = st.columns(2)
         with left:
-            st.subheader("India VIX")
             if vix_df.empty:
-                st.info("No India VIX rows in selected range.")
+                st.info("No India VIX observations cached in this date window.")
             else:
+                vix_vals = pd.to_numeric(vix_df["close_price"], errors="coerce")
                 vix_fig = go.Figure()
+                vix_fig.add_hrect(y0=0, y1=15, fillcolor="rgba(16,185,129,0.06)", line_width=0)
+                vix_fig.add_hrect(y0=15, y1=20, fillcolor="rgba(245,158,11,0.06)", line_width=0)
+                vix_fig.add_hrect(y0=20, y1=max(float(vix_vals.max() or 25) + 4, 25), fillcolor="rgba(239,68,68,0.06)", line_width=0)
                 vix_fig.add_trace(
-                    go.Scatter(x=vix_df["trade_date"], y=vix_df["close_price"], mode="lines+markers", name="India VIX")
+                    go.Scatter(
+                        x=vix_df["trade_date"],
+                        y=vix_vals,
+                        mode="lines+markers",
+                        name="India VIX",
+                        line=dict(color=PALETTE["amber"], width=2.1),
+                        fill="tozeroy",
+                        fillcolor="rgba(245,158,11,0.08)",
+                    )
                 )
-                vix_fig.update_layout(height=300, margin=dict(l=15, r=15, t=20, b=20))
+                vix_fig.update_layout(**_base_layout(310, "India VIX — Volatility Regime"))
                 st.plotly_chart(vix_fig, use_container_width=True)
 
         with right:
-            st.subheader("Advance / Decline Ratio")
             if ad_df.empty:
-                st.info("No Advance/Decline rows in selected range.")
+                st.info("No Advance/Decline observations cached in this date window.")
             else:
+                ratios = pd.to_numeric(ad_df["advance_decline_ratio"], errors="coerce").fillna(0)
+                ad_colors = [PALETTE["emerald"] if r >= 1.0 else PALETTE["red"] for r in ratios]
                 ad_fig = go.Figure()
                 ad_fig.add_trace(
-                    go.Bar(x=ad_df["trade_date"], y=ad_df["advance_decline_ratio"], name="A/D Ratio")
+                    go.Bar(
+                        x=ad_df["trade_date"],
+                        y=ratios,
+                        marker_color=ad_colors,
+                        name="A/D Ratio",
+                    )
                 )
-                ad_fig.add_hline(y=1.0, line_dash="dash")
-                ad_fig.update_layout(height=300, margin=dict(l=15, r=15, t=20, b=20))
+                ad_fig.add_hline(y=1.0, line_dash="dash", line_color="rgba(248,250,252,0.55)")
+                ad_fig.update_layout(**_base_layout(310, "Market Breadth — Advance / Decline Ratio"))
                 st.plotly_chart(ad_fig, use_container_width=True)
+
+        with st.expander("Tracked Indices Metadata Snapshot"):
+            st.dataframe(indices_df, use_container_width=True, hide_index=True)
 
 
 if __name__ == "__main__":
