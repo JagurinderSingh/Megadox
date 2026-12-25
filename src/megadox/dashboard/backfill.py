@@ -12,10 +12,10 @@ import time
 import urllib.parse
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 
-from sqlalchemy import text
-from sqlalchemy.engine import Engine
+if TYPE_CHECKING:
+    from sqlalchemy.engine import Engine
 
 from megadox.core.dates import IST
 from megadox.core.http import is_empty_value, select_user_agent_and_impersonate
@@ -142,6 +142,7 @@ def backfill_index_data(
         return {"chunks": 0, "fetched": 0, "written": 0, "errors": []}
 
     errors: list[str] = []
+    from sqlalchemy import text
     session, headers = _create_nse_session()
 
     if data_type == "price":

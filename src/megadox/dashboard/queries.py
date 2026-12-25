@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
-from typing import Iterable
+from typing import TYPE_CHECKING, Iterable
 
-from sqlalchemy import text
-from sqlalchemy.engine import Engine
+if TYPE_CHECKING:
+    from sqlalchemy.engine import Engine
 
 
 def expected_trading_days(start_date: date, end_date: date) -> list[date]:
@@ -47,6 +47,7 @@ def find_missing_trading_days(
 def load_indices(engine: Engine):
     """Return all indices from ``index_metadata`` ordered by index_id."""
     import pandas as pd
+    from sqlalchemy import text
 
     query = text(
         """
@@ -67,6 +68,7 @@ def load_price_history(
 ):
     """Return OHLC price history for an index within [start_date, end_date]."""
     import pandas as pd
+    from sqlalchemy import text
 
     query = text(
         """
@@ -94,6 +96,7 @@ def load_valuation_history(
 ):
     """Return valuation history (PE, PB, Div Yield) for an index."""
     import pandas as pd
+    from sqlalchemy import text
 
     query = text(
         """
@@ -115,6 +118,7 @@ def load_valuation_history(
 def load_india_vix(engine: Engine, start_date: date, end_date: date):
     """Return India VIX history within [start_date, end_date]."""
     import pandas as pd
+    from sqlalchemy import text
 
     query = text(
         """
@@ -132,6 +136,7 @@ def load_india_vix(engine: Engine, start_date: date, end_date: date):
 def load_advance_decline(engine: Engine, start_date: date, end_date: date):
     """Return market-wide advance/decline history within [start_date, end_date]."""
     import pandas as pd
+    from sqlalchemy import text
 
     query = text(
         """
@@ -154,6 +159,7 @@ def load_pipeline_health(engine: Engine) -> list[dict[str, object]]:
         ("advance_decline_metadata", "trade_date"),
     ]
     summary: list[dict[str, object]] = []
+    from sqlalchemy import text
     with engine.connect() as conn:
         for table_name, date_col in tables:
             row = conn.execute(
