@@ -125,7 +125,9 @@ st.markdown(
         font-size: 0.78rem;
         color: #A0A0A6;
         margin-top: 0.25rem;
+        line-height: 1.65;
     }
+    .section-kicker { color: #ff7a32; font-size: .66rem; font-weight: 650; letter-spacing: .18em; line-height: 1.4; margin: 0 0 .35rem; text-transform: uppercase; }
     .pill-row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
     .pill {
         font-family: 'JetBrains Mono', monospace;
@@ -175,7 +177,7 @@ st.markdown(
         font-weight: 600;
         text-transform: uppercase;
         letter-spacing: 0.08em;
-        color: #94A3B8;
+        color: #A0A0A6;
         margin-bottom: 0.3rem;
     }
     .kpi-value {
@@ -221,9 +223,15 @@ st.markdown(
     [data-testid="stMetric"], [data-testid="stDataFrame"], [data-testid="stPlotlyChart"] { border-color: rgba(226,226,230,.12); }
     [data-testid="stPlotlyChart"] { background: linear-gradient(145deg, rgba(29,29,31,.82), rgba(22,22,24,.62)); border: 1px solid rgba(226,226,230,.11); border-radius: 4px; padding: .35rem .45rem; }
     [data-testid="stDataFrame"] { border: 1px solid rgba(226,226,230,.12); border-radius: 4px; overflow: hidden; }
+    [data-testid="stTabs"] { margin-top: .5rem; }
+    [data-testid="stTabs"] [data-testid="stVerticalBlock"] { gap: 1rem; }
+    [data-testid="stExpander"] { border: 1px solid rgba(226,226,230,.12); border-radius: 4px; background: rgba(27,27,29,.58); }
+    [data-testid="stAlert"] { border-radius: 4px; }
     [data-testid="stBaseButton-primary"] { background: #ff5a1f; border-color: #ff5a1f; color: #fff; }
     [data-testid="stBaseButton-primary"]:hover { background: #e94c15; border-color: #e94c15; }
     button[kind="secondary"], [data-baseweb="select"] > div, [data-baseweb="input"] > div { border-color: rgba(226,226,230,.17) !important; border-radius: 3px !important; }
+    [data-baseweb="tag"] { background: rgba(98,70,255,.18) !important; border: 1px solid rgba(98,70,255,.3); }
+    [role="radiogroup"] label { border-radius: 3px; }
     [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] h5 { letter-spacing: .12em; text-transform: uppercase; color: #c7c7cb; }
     [data-testid="stCaptionContainer"] { color: #89898f; }
     :focus-visible { outline: 2px solid #ff7a32 !important; outline-offset: 2px; }
@@ -232,7 +240,9 @@ st.markdown(
       .hero-card { padding: 1.15rem; }
       .kpi-grid { grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); }
       .stTabs [data-baseweb="tab"] { padding: 0 .55rem; font-size: .76rem; }
+      [data-testid="stPlotlyChart"] { padding: .1rem; }
     }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 
     /* Hide default Streamlit footer */
     footer { visibility: hidden; }
@@ -526,6 +536,7 @@ def main() -> None:
         f"""
         <div class="hero-card">
             <div>
+                <div class="section-kicker">NSE · Market Intelligence Terminal</div>
                 <div class="hero-name">{index_name}</div>
                 <div class="hero-meta">
                     Window: {start_date.strftime('%d %b %Y')} → {end_date.strftime('%d %b %Y')}
@@ -658,7 +669,7 @@ def main() -> None:
                 )
 
             bar_colors = [
-                "rgba(16,185,129,0.55)" if (c >= o) else "rgba(239,68,68,0.55)"
+                "rgba(255,90,31,0.55)" if (c >= o) else "rgba(239,90,82,0.55)"
                 for o, c in zip(p_df["open_price"].fillna(0), p_df["close_price"].fillna(0))
             ]
             fig.add_trace(
