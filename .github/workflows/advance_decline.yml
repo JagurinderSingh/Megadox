@@ -28,6 +28,7 @@ jobs:
       - name: Install dependencies
         run: |
           pip install -r requirements.txt
+          pip install --no-deps -e .
 
       # Main Step: Advance Decline Data
       - name: Run Advance Decline Daily Data Fetcher Script
@@ -35,4 +36,4 @@ jobs:
           PYTHONUNBUFFERED: "1"
           database_password_cockroach_db: ${{ secrets.DATABASE_PASSWORD_COCKROACH_DB }}
         run: |
-          PYTHONPATH=src python -u -m megadox.fetchers.advance_decline
+          python -u -m megadox.fetchers.advance_decline

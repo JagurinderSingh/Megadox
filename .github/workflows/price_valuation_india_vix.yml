@@ -28,6 +28,7 @@ jobs:
       - name: Install dependencies
         run: |
           pip install -r requirements.txt
+          pip install --no-deps -e .
 
       # 4. THE SPECIFIC MAIN CODE TO RUN YOUR FILE
       - name: Run NSE Daily Price Fetcher Script
@@ -36,7 +37,7 @@ jobs:
           # This securely links your secret database password to your python script environment
           database_password_cockroach_db: ${{ secrets.DATABASE_PASSWORD_COCKROACH_DB }}
         run: |
-          PYTHONPATH=src python -u -m megadox.fetchers.price
+          python -u -m megadox.fetchers.price
 
       # Step 4: Your original script
       - name: Run NSE Daily Valuation Fetcher Script
@@ -44,7 +45,7 @@ jobs:
           PYTHONUNBUFFERED: "1"
           database_password_cockroach_db: ${{ secrets.DATABASE_PASSWORD_COCKROACH_DB }}
         run: |
-          PYTHONPATH=src python -u -m megadox.fetchers.valuation
+          python -u -m megadox.fetchers.valuation
 
       # Step 5: Your second script
       - name: Run India Vix Daily Data Fetcher Script
@@ -52,5 +53,5 @@ jobs:
           PYTHONUNBUFFERED: "1"
           database_password_cockroach_db: ${{ secrets.DATABASE_PASSWORD_COCKROACH_DB }}
         run: |
-          PYTHONPATH=src python -u -m megadox.fetchers.india_vix
+          python -u -m megadox.fetchers.india_vix
 
