@@ -71,8 +71,8 @@ def send_log_email() -> int:
     except FileNotFoundError:
         print(f"Warning: Log file at {file_path} was not found. Sending email without attachment.")
 
-    context = ssl.create_default_context()
     try:
+        context = ssl.create_default_context()
         with smtplib.SMTP_SSL(SMTP_SERVER, SMTP_PORT, context=context) as server:
             server.login(sender_email, app_password)
             server.sendmail(sender_email, receiver_email, message.as_string())
