@@ -17,16 +17,17 @@ import os
 import logging
 from datetime import datetime as dt
 from dotenv import load_dotenv
+from megadox.core.dates import is_weekend, today_ist
 
-def today_day_fetch(): #Fetches today's day name as Saturday and Sunday also return the same data as Friday on NSE Official Website
+def today_day_fetch(): #Fetches today's day name in IST as Saturday and Sunday also return the same data as Friday on NSE Official Website
 
-  today_day = datetime.date.today()
+  today_day = today_ist()
   day_name = today_day.strftime("%A")
   return day_name
 
 day_name_today = today_day_fetch()
 
-if day_name_today == "Saturday" or day_name_today == "Sunday":
+if is_weekend(today_ist()):
   print(f"Today is {day_name_today}, Market is Closed!")
   sys.exit()
 
@@ -62,7 +63,7 @@ def database_engine_connection():
 
 def today_date_fetch():
 
-  today = date.today()
+  today = today_ist()
   return today
 
 today_date = today_date_fetch()
@@ -178,7 +179,7 @@ logger.info(f"╔═════════════════════
 logger.info(f"║       ADVANCE DECLINE DAILY DATA FETCHER — EXECUTION LOG             ║")
 logger.info(f"╠══════════════════════════════════════════════════════════════════════╣")
 logger.info(f"║  RUN TIMESTAMP : {dt.now().strftime('%d-%b-%Y %I:%M:%S %p'):<52}║")
-logger.info(f"║  SCRIPT        : adv_dec_daily_fetcher.py                            ║")
+logger.info(f"║  SCRIPT        : megadox.fetchers.advance_decline                  ║")
 logger.info(f"║  PURPOSE       : Today's Live Advance Decline Injection               ║")
 logger.info(f"║  TRADE DATE    : {today_date:<52}║")
 logger.info(f"║  TARGET TABLE  : advance_decline_metadata                             ║")

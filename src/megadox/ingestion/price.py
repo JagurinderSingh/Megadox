@@ -97,7 +97,7 @@ logger.info(f"╔═════════════════════
 logger.info(f"║        NIFTY INDEX HISTORICAL DATA INGESTION — EXECUTION LOG         ║")
 logger.info(f"╠══════════════════════════════════════════════════════════════════════╣")
 logger.info(f"║  RUN TIMESTAMP : {dt.now().strftime('%d-%b-%Y %I:%M:%S %p'):<52}║")
-logger.info(f"║  SCRIPT        : data_ingestion_price.py                             ║")
+logger.info(f"║  SCRIPT        : megadox.ingestion.price                           ║")
 logger.info(f"║  PURPOSE       : Bulk Historical Price Ingestion (Rolling 30-Day)    ║")
 logger.info(f"╚══════════════════════════════════════════════════════════════════════╝")
 logger.info(f"")

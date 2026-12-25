@@ -43,7 +43,7 @@ logger.info(f"╔═════════════════════
 logger.info(f"║      ADVANCE DECLINE HISTORICAL DATA INGESTION — EXECUTION LOG       ║")
 logger.info(f"╠══════════════════════════════════════════════════════════════════════╣")
 logger.info(f"║  RUN TIMESTAMP : {dt.now().strftime('%d-%b-%Y %I:%M:%S %p'):<52}║")
-logger.info(f"║  SCRIPT        : adv_dec_ingestion.py                                ║")
+logger.info(f"║  SCRIPT        : megadox.ingestion.advance_decline                 ║")
 logger.info(f"║  PURPOSE       : Market-Wide Advance Decline Monthly Ingestion        ║")
 logger.info(f"║  TARGET TABLE  : advance_decline_metadata                             ║")
 logger.info(f"╚══════════════════════════════════════════════════════════════════════╝")

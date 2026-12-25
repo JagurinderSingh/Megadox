@@ -21,7 +21,8 @@ def get_log_file_path(formatted_date: str | None = None) -> Path:
     """Return the expected log file path for the given DD-MM-YYYY date (default: today IST)."""
     date_str = formatted_date or format_nse_date()
     project_root = Path(__file__).resolve().parents[3]
-    log_dir = Path(os.getenv("LOG_DIR", project_root / "logs"))
+    raw_log_dir = (os.getenv("LOG_DIR") or "").strip()
+    log_dir = Path(raw_log_dir) if raw_log_dir else project_root / "logs"
     return log_dir / f"fetch_log_{date_str}.md"
 
 
@@ -29,9 +30,9 @@ def send_log_email() -> int:
     """Validate credentials, attach today's IST log if present, and send the email."""
     load_dotenv()
 
-    sender_email = os.getenv("sender_email")
-    receiver_email = os.getenv("receiver_email")
-    app_password = os.getenv("email_app_password")
+    sender_email = (os.getenv("sender_email") or "").strip()
+    receiver_email = (os.getenv("receiver_email") or "").strip()
+    app_password = (os.getenv("email_app_password") or "").strip()
 
     missing = [
         name

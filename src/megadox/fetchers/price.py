@@ -16,8 +16,13 @@ import os
 import logging
 from datetime import datetime as dt
 from dotenv import load_dotenv
+from megadox.core.dates import is_weekend, today_ist
 
 load_dotenv()
+
+if is_weekend(today_ist()):
+  print(f"Today is {today_ist().strftime('%A')}, Market is Closed!")
+  sys.exit()
 
 # Logging Script
 
@@ -187,7 +192,7 @@ index_dictionary = {
 
 def today_date_fetch():
 
-  today = date.today()
+  today = today_ist()
   return today
 
 today_date = today_date_fetch()

@@ -47,7 +47,7 @@ logger.info(f"╔═════════════════════
 logger.info(f"║         INDIA VIX HISTORICAL DATA INGESTION — EXECUTION LOG          ║")
 logger.info(f"╠══════════════════════════════════════════════════════════════════════╣")
 logger.info(f"║  RUN TIMESTAMP : {dt.now().strftime('%d-%b-%Y %I:%M:%S %p'):<52}║")
-logger.info(f"║  SCRIPT        : vix_historical_data_fetch.py                        ║")
+logger.info(f"║  SCRIPT        : megadox.ingestion.india_vix                       ║")
 logger.info(f"║  PURPOSE       : Bulk Historical VIX Ingestion (Rolling 30-Day)      ║")
 logger.info(f"║  INDEX ID      : {str(index_id):<52}║")
 logger.info(f"╚══════════════════════════════════════════════════════════════════════╝")

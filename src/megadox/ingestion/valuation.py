@@ -97,7 +97,7 @@ logger.info(f"╔═════════════════════
 logger.info(f"║   NIFTY INDEX HISTORICAL VALUATION DATA INGESTION — EXECUTION LOG         ║")
 logger.info(f"╠══════════════════════════════════════════════════════════════════════╣")
 logger.info(f"║  RUN TIMESTAMP : {dt.now().strftime('%d-%b-%Y %I:%M:%S %p'):<52}║")
-logger.info(f"║  SCRIPT        : valuation_data_ingestion.py                             ║")
+logger.info(f"║  SCRIPT        : megadox.ingestion.valuation                             ║")
 logger.info(f"║  PURPOSE       : Bulk Historical Valuation Data Ingestion (Rolling 30-Day)    ║")
 logger.info(f"╚══════════════════════════════════════════════════════════════════════╝")
 logger.info(f"")
