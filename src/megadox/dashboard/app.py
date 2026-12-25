@@ -44,68 +44,69 @@ st.set_page_config(
 
 # ── Design System CSS ─────────────────────────────────────────────────────────
 PALETTE = {
-    "bg": "#0B0F17",
-    "surface": "#111827",
-    "surface_alt": "#161F30",
-    "border": "rgba(148, 163, 184, 0.16)",
-    "text": "#F3F4F6",
-    "muted": "#94A3B8",
-    "emerald": "#10B981",
-    "red": "#EF4444",
-    "amber": "#F59E0B",
-    "cyan": "#38BDF8",
-    "violet": "#A78BFA",
+    "bg": "#111111",
+    "surface": "#19191B",
+    "surface_alt": "#242427",
+    "border": "rgba(226, 226, 230, 0.13)",
+    "text": "#F4F4F5",
+    "muted": "#929298",
+    "emerald": "#FF5A1F",
+    "red": "#EF5A52",
+    "amber": "#FF7A32",
+    "cyan": "#D4D4D8",
+    "violet": "#6246FF",
 }
 
-COMPARE_COLORS = ["#10B981", "#38BDF8", "#F59E0B", "#A78BFA", "#FB7185"]
+COMPARE_COLORS = ["#FF5A1F", "#6246FF", "#D4D4D8", "#FF9A58", "#9C8CFF"]
 
 st.markdown(
     """
     <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
-
-    html, body, [class*="css"] {
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    }
+    :root { color-scheme: dark; }
+    html, body, [class*="css"] { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .stApp { background: #111112; color: #f4f4f5; }
+    [data-testid="stHeader"] { background: rgba(17,17,18,.88); border-bottom: 1px solid rgba(226,226,230,.07); }
+    [data-testid="stToolbar"] { right: 1rem; }
     .block-container {
-        padding-top: 1.25rem;
-        padding-bottom: 2.5rem;
-        max-width: 1480px;
+        padding-top: 2.2rem;
+        padding-bottom: 3rem;
+        max-width: 1640px;
     }
 
     /* Sidebar polish */
     section[data-testid="stSidebar"] {
-        background: linear-gradient(180deg, #0D1320 0%, #090D16 100%);
-        border-right: 1px solid rgba(148, 163, 184, 0.12);
+        background: linear-gradient(180deg, #18181a 0%, #121213 100%);
+        border-right: 1px solid rgba(226, 226, 230, 0.11);
     }
     .brand-box {
-        padding: 0.25rem 0 1rem 0;
-        border-bottom: 1px solid rgba(148, 163, 184, 0.14);
-        margin-bottom: 1rem;
+        padding: 0.45rem 0 1.15rem;
+        border-bottom: 1px solid rgba(226, 226, 230, 0.14);
+        margin-bottom: 1.35rem;
     }
     .brand-title {
-        font-size: 1.28rem;
-        font-weight: 700;
-        letter-spacing: 0.06em;
-        color: #F8FAFC;
+        font-size: 1.18rem;
+        font-weight: 650;
+        letter-spacing: 0.12em;
+        color: #F4F4F5;
         margin: 0;
     }
     .brand-sub {
         font-size: 0.7rem;
         font-weight: 600;
         letter-spacing: 0.14em;
-        color: #10B981;
+        color: #FF7134;
         text-transform: uppercase;
         margin-top: 0.15rem;
     }
 
     /* Hero header */
     .hero-card {
-        background: linear-gradient(135deg, rgba(16, 185, 129, 0.09) 0%, rgba(17, 24, 39, 0.92) 45%, rgba(56, 189, 248, 0.06) 100%);
-        border: 1px solid rgba(148, 163, 184, 0.16);
-        border-radius: 14px;
-        padding: 1.1rem 1.4rem;
-        margin-bottom: 1rem;
+        background: linear-gradient(112deg, rgba(255, 90, 31, .055), rgba(27,27,29,.94) 36%, rgba(98,70,255,.045));
+        border: 1px solid rgba(226, 226, 230, 0.15);
+        border-radius: 5px;
+        padding: 1.5rem 1.65rem;
+        margin: .2rem 0 1.2rem;
+        min-height: 116px;
         display: flex;
         justify-content: space-between;
         align-items: center;
@@ -113,15 +114,16 @@ st.markdown(
         gap: 0.75rem;
     }
     .hero-name {
-        font-size: 1.55rem;
-        font-weight: 700;
-        color: #F8FAFC;
+        font-size: clamp(1.55rem, 2.6vw, 2.25rem);
+        font-weight: 560;
+        letter-spacing: -.045em;
+        color: #F4F4F5;
         margin: 0;
         line-height: 1.2;
     }
     .hero-meta {
-        font-size: 0.82rem;
-        color: #94A3B8;
+        font-size: 0.78rem;
+        color: #A0A0A6;
         margin-top: 0.25rem;
     }
     .pill-row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
@@ -130,44 +132,44 @@ st.markdown(
         font-size: 0.72rem;
         font-weight: 500;
         padding: 0.3rem 0.65rem;
-        border-radius: 999px;
-        border: 1px solid rgba(148, 163, 184, 0.2);
-        background: rgba(15, 23, 42, 0.75);
-        color: #CBD5E1;
+        border-radius: 3px;
+        border: 1px solid rgba(226, 226, 230, 0.17);
+        background: rgba(18, 18, 20, 0.8);
+        color: #D4D4D8;
     }
     .pill-ok {
-        border-color: rgba(16, 185, 129, 0.4);
-        background: rgba(16, 185, 129, 0.12);
-        color: #34D399;
+        border-color: rgba(255, 90, 31, 0.4);
+        background: rgba(255, 90, 31, 0.09);
+        color: #FF8A5B;
     }
     .pill-warn {
-        border-color: rgba(245, 158, 11, 0.4);
-        background: rgba(245, 158, 11, 0.12);
-        color: #FBBF24;
+        border-color: rgba(255, 122, 50, 0.4);
+        background: rgba(255, 122, 50, 0.09);
+        color: #FFA270;
     }
     .pill-danger {
-        border-color: rgba(239, 68, 68, 0.4);
-        background: rgba(239, 68, 68, 0.12);
-        color: #F87171;
+        border-color: rgba(239, 90, 82, 0.4);
+        background: rgba(239, 90, 82, 0.09);
+        color: #FF8B84;
     }
 
     /* KPI cards */
     .kpi-grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
-        gap: 0.75rem;
+        gap: 0.65rem;
         margin-bottom: 1rem;
     }
     .kpi-card {
-        background: #111827;
-        border: 1px solid rgba(148, 163, 184, 0.14);
-        border-top: 2px solid rgba(16, 185, 129, 0.55);
-        border-radius: 12px;
-        padding: 0.85rem 1rem;
+        background: linear-gradient(145deg, #1b1b1d, #171719);
+        border: 1px solid rgba(226, 226, 230, 0.12);
+        border-top: 1px solid rgba(255, 90, 31, 0.65);
+        border-radius: 4px;
+        padding: 1rem 1.05rem;
     }
-    .kpi-card.neutral { border-top-color: rgba(56, 189, 248, 0.5); }
-    .kpi-card.warn { border-top-color: rgba(245, 158, 11, 0.55); }
-    .kpi-card.danger { border-top-color: rgba(239, 68, 68, 0.55); }
+    .kpi-card.neutral { border-top-color: rgba(212, 212, 216, 0.42); }
+    .kpi-card.warn { border-top-color: rgba(255, 122, 50, 0.75); }
+    .kpi-card.danger { border-top-color: rgba(239, 90, 82, 0.65); }
     .kpi-label {
         font-size: 0.7rem;
         font-weight: 600;
@@ -177,10 +179,11 @@ st.markdown(
         margin-bottom: 0.3rem;
     }
     .kpi-value {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 1.38rem;
-        font-weight: 600;
-        color: #F8FAFC;
+        font-family: 'SFMono-Regular', Consolas, monospace;
+        font-size: 1.32rem;
+        font-weight: 550;
+        letter-spacing: -.04em;
+        color: #F4F4F5;
         line-height: 1.2;
     }
     .kpi-delta {
@@ -188,30 +191,47 @@ st.markdown(
         font-size: 0.76rem;
         margin-top: 0.25rem;
     }
-    .pos { color: #34D399; }
-    .neg { color: #F87171; }
-    .muted { color: #94A3B8; }
+    .pos { color: #FF8A5B; }
+    .neg { color: #FF8B84; }
+    .muted { color: #A0A0A6; }
 
     /* Tabs */
     .stTabs [data-baseweb="tab-list"] {
-        gap: 0.4rem;
-        background: #0F172A;
+        gap: 0.35rem;
+        background: #18181a;
         padding: 0.32rem;
-        border-radius: 10px;
-        border: 1px solid rgba(148, 163, 184, 0.12);
+        border-radius: 4px;
+        border: 1px solid rgba(226, 226, 230, 0.12);
     }
     .stTabs [data-baseweb="tab"] {
         height: 2.35rem;
-        border-radius: 8px;
+        border-radius: 3px;
         padding: 0 1rem;
         font-size: 0.84rem;
         font-weight: 500;
-        color: #94A3B8;
+        color: #A0A0A6;
     }
     .stTabs [aria-selected="true"] {
-        background: rgba(16, 185, 129, 0.16) !important;
-        color: #ECFDF5 !important;
-        border: 1px solid rgba(16, 185, 129, 0.32);
+        background: rgba(255, 90, 31, 0.12) !important;
+        color: #F4F4F5 !important;
+        border: 1px solid rgba(255, 90, 31, 0.25);
+    }
+
+    /* Polished native Streamlit controls and data surfaces */
+    [data-testid="stMetric"], [data-testid="stDataFrame"], [data-testid="stPlotlyChart"] { border-color: rgba(226,226,230,.12); }
+    [data-testid="stPlotlyChart"] { background: linear-gradient(145deg, rgba(29,29,31,.82), rgba(22,22,24,.62)); border: 1px solid rgba(226,226,230,.11); border-radius: 4px; padding: .35rem .45rem; }
+    [data-testid="stDataFrame"] { border: 1px solid rgba(226,226,230,.12); border-radius: 4px; overflow: hidden; }
+    [data-testid="stBaseButton-primary"] { background: #ff5a1f; border-color: #ff5a1f; color: #fff; }
+    [data-testid="stBaseButton-primary"]:hover { background: #e94c15; border-color: #e94c15; }
+    button[kind="secondary"], [data-baseweb="select"] > div, [data-baseweb="input"] > div { border-color: rgba(226,226,230,.17) !important; border-radius: 3px !important; }
+    [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] h5 { letter-spacing: .12em; text-transform: uppercase; color: #c7c7cb; }
+    [data-testid="stCaptionContainer"] { color: #89898f; }
+    :focus-visible { outline: 2px solid #ff7a32 !important; outline-offset: 2px; }
+    @media (max-width: 720px) {
+      .block-container { padding: 1rem .8rem 2rem; }
+      .hero-card { padding: 1.15rem; }
+      .kpi-grid { grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); }
+      .stTabs [data-baseweb="tab"] { padding: 0 .55rem; font-size: .76rem; }
     }
 
     /* Hide default Streamlit footer */
@@ -263,14 +283,14 @@ def _base_layout(height: int, title: str | None = None) -> dict[str, object]:
     return dict(
         template="plotly_dark",
         paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(17,24,39,0.55)",
-        font=dict(family="Inter, sans-serif", color="#E2E8F0", size=12),
-        title=dict(text=title or "", x=0.01, font=dict(size=14, color="#F8FAFC")),
+        plot_bgcolor="rgba(29,29,31,0.72)",
+        font=dict(family="Inter, sans-serif", color="#D4D4D8", size=12),
+        title=dict(text=title or "", x=0.015, font=dict(size=14, color="#F4F4F5")),
         height=height,
         margin=dict(l=16, r=16, t=44 if title else 22, b=18),
         hovermode="x unified",
-        xaxis=dict(gridcolor="rgba(148,163,184,0.08)", zeroline=False),
-        yaxis=dict(gridcolor="rgba(148,163,184,0.08)", zeroline=False),
+        xaxis=dict(gridcolor="rgba(226,226,230,0.075)", zeroline=False, linecolor="rgba(226,226,230,.15)"),
+        yaxis=dict(gridcolor="rgba(226,226,230,0.075)", zeroline=False, linecolor="rgba(226,226,230,.15)"),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
     )
 
@@ -656,8 +676,8 @@ def main() -> None:
             layout = _base_layout(540, f"{index_name} — Price Action & Turnover")
             layout["xaxis_rangeslider_visible"] = False
             fig.update_layout(**layout)
-            fig.update_yaxes(title_text="Index", row=1, col=1, gridcolor="rgba(148,163,184,0.08)")
-            fig.update_yaxes(title_text="₹ Cr", row=2, col=1, gridcolor="rgba(148,163,184,0.08)")
+            fig.update_yaxes(title_text="Index", row=1, col=1, gridcolor="rgba(226,226,230,0.075)")
+            fig.update_yaxes(title_text="₹ Cr", row=2, col=1, gridcolor="rgba(226,226,230,0.075)")
             fig.update_xaxes(rangeslider_visible=False, row=1, col=1)
             st.plotly_chart(fig, use_container_width=True)
 
@@ -843,9 +863,9 @@ def main() -> None:
             else:
                 vix_vals = pd.to_numeric(vix_df["close_price"], errors="coerce")
                 vix_fig = go.Figure()
-                vix_fig.add_hrect(y0=0, y1=15, fillcolor="rgba(16,185,129,0.06)", line_width=0)
-                vix_fig.add_hrect(y0=15, y1=20, fillcolor="rgba(245,158,11,0.06)", line_width=0)
-                vix_fig.add_hrect(y0=20, y1=max(float(vix_vals.max() or 25) + 4, 25), fillcolor="rgba(239,68,68,0.06)", line_width=0)
+                vix_fig.add_hrect(y0=0, y1=15, fillcolor="rgba(255,90,31,0.055)", line_width=0)
+                vix_fig.add_hrect(y0=15, y1=20, fillcolor="rgba(255,122,50,0.055)", line_width=0)
+                vix_fig.add_hrect(y0=20, y1=max(float(vix_vals.max() or 25) + 4, 25), fillcolor="rgba(239,90,82,0.05)", line_width=0)
                 vix_fig.add_trace(
                     go.Scatter(
                         x=vix_df["trade_date"],
@@ -854,7 +874,7 @@ def main() -> None:
                         name="India VIX",
                         line=dict(color=PALETTE["amber"], width=2.1),
                         fill="tozeroy",
-                        fillcolor="rgba(245,158,11,0.08)",
+                        fillcolor="rgba(255,122,50,0.07)",
                     )
                 )
                 vix_fig.update_layout(**_base_layout(310, "India VIX — Volatility Regime"))
