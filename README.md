@@ -37,7 +37,7 @@ This pipeline pulls four categories of market data for NSE indices (NIFTY 50, se
 | **Market Breadth** | Market-wide advances/declines and ratio | `advance_decline_metadata` |
 | **India VIX** | Volatility index OHLC, previous close, points/percentage change | `india_vix_metadata` |
 
-Each data type has a **daily fetcher** (pulls the previous calendar day's data — `date.today() - timedelta(days=1)` — meant to run on a schedule) and a **historical ingestion** script (interactively backfills a custom date range in rolling 30-day windows, with automatic fallback between two data sources for price and valuation).
+Each data type has a **daily fetcher** (pulls today's IST market date via `megadox.core.dates.today_ist()`, scheduled Mon–Fri) and a **historical ingestion** script (interactively backfills a custom date range in rolling 30-day windows, with automatic fallback between two data sources for price and valuation).
 
 ---
 
@@ -73,14 +73,14 @@ Each data type has a **daily fetcher** (pulls the previous calendar day's data �
         └────────────────┬────────────────────┘
                           ▼
                  ┌──────────────────┐
-                 │  logs_email.py    │  → emails the day's
-                 │  (SMTP over SSL)  │    execution log as an
+                 │ send_log_email.py│  → emails the day's
+                 │  (SMTP over SSL) │    execution log as an
                  └──────────────────┘    attachment
 ```
 
 **Key design choices:**
 - **Two interchangeable data sources** (NSE India + NiftyIndices) for price/valuation history — if one source is missing data for a stale index, the other can be used as a fallback for that same date range.
-- **Insert-or-update merge logic** — *implemented only in `data_ingestion_price.py` and `valuation_data_ingestion.py`*: before writing a row, the script `SELECT`s the existing row, counts how many non-null fields it has vs. the incoming API record, and only overwrites if the incoming record is *at least as complete*. This avoids a "richer" existing row being clobbered by a sparser one. `vix_historical_data_fetch.py` and `adv_dec_ingestion.py` do a plain `INSERT` with no such check — see [Known Quirks](#known-quirks--gotchas).
+- **Insert-or-update merge logic** — *implemented only in `src/megadox/ingestion/price.py` and `src/megadox/ingestion/valuation.py`*: before writing a row, the script `SELECT`s the existing row, counts how many non-null fields it has vs. the incoming API record, and only overwrites if the incoming record is *at least as complete*. This avoids a "richer" existing row being clobbered by a sparser one. `src/megadox/ingestion/india_vix.py` and `src/megadox/ingestion/advance_decline.py` do a plain `INSERT` with no such check — see [Known Quirks](#known-quirks--gotchas).
 - **Trading-calendar reconciliation**: `pandas_market_calendars` (NSE `XNSE`, BSE `XBOM`) is used to compute the expected set of trading days for a date range, then diffed against what was actually ingested, to flag gaps. This runs in the two price/valuation historical-ingestion scripts.
 - **Randomized User-Agent + `curl_cffi` impersonation** on every session to reduce the chance of being blocked/rate-limited by NSE's anti-bot layer, plus a random 1–10s sleep between requests.
 
@@ -118,7 +118,7 @@ Payload shape (double-JSON-encoded, matching exactly what the site's own fronten
 }
 ```
 
-See [`Reverse_Engineering_API.pdf`](./Reverse_Engineering_API.pdf) and [`Payload_Analysis.pdf`](./Payload_Analysis.pdf) for the full network-tab walkthrough of how these payloads and headers were discovered, including the exact `name` vs. `indexName` field mismatches between the two sites' index catalogs.
+See [`docs/Reverse_Engineering_API.pdf`](./docs/Reverse_Engineering_API.pdf) and [`docs/Payload_Analysis.pdf`](./docs/Payload_Analysis.pdf) for the full network-tab walkthrough of how these payloads and headers were discovered, including the exact `name` vs. `indexName` field mismatches between the two sites' index catalogs.
 
 ---
 
@@ -128,44 +128,43 @@ See [`Reverse_Engineering_API.pdf`](./Reverse_Engineering_API.pdf) and [`Payload
 .
 ├── .github/
 │   └── workflows/
-│       ├── price_valuation_india_vix.yml   # Daily: price + valuation + India VIX fetchers (cron, 18:00 IST)
-│       └── advance_decline.yml             # Daily: advance/decline fetcher (cron, 18:00 IST)
-├── Sample_Emails/                  # Example daily log-report emails from the GCP-VM-cron era
-├── .gitignore                      # Excludes .env, venv/, __pycache__/, logs/, etc.
-│
-├── daily_fetcher_price.py          # Daily OHLC price fetch (NSE India) for all indices
-├── data_ingestion_price.py         # Interactive historical OHLC backfill (NSE India OR NiftyIndices)
-│
-├── valuation_daily_fetcher.py      # Daily PE/PB/Div Yield fetch (NSE India) for all indices
-├── valuation_data_ingestion.py     # Interactive historical valuation backfill (NSE India OR NiftyIndices)
-│
-├── adv_dec_daily_fetcher.py        # Daily market-wide advance/decline fetch (NSE India)
-├── adv_dec_ingestion.py            # Interactive historical advance/decline backfill, month-by-month
-│
-├── india_vix_daily.py              # Daily India VIX OHLC fetch (NSE India)
-├── vix_historical_data_fetch.py    # Interactive historical India VIX backfill, rolling 30-day windows
-│
-├── logs_email.py                   # Emails the day's markdown execution log as an attachment
-├── requirements.txt                # Python dependencies
-│
-├── Reverse_Engineering_API.pdf     # Write-up: reverse-engineering the NiftyIndices private API
-├── Payload_Analysis.pdf            # Write-up: NSE India vs NiftyIndices payload/header analysis
-└── README.MD
+│       ├── price_valuation_india_vix.yml   # Daily: price + valuation + India VIX fetchers (Mon–Fri, 18:00 IST)
+│       ├── advance_decline.yml             # Daily: advance/decline fetcher (Mon–Fri, 18:00 IST)
+│       └── ci.yml                          # Push/PR: compileall + unit tests
+├── docs/
+│   ├── Reverse_Engineering_API.pdf         # Write-up: reverse-engineering the NiftyIndices private API
+│   ├── Payload_Analysis.pdf                # Write-up: NSE India vs NiftyIndices payload/header analysis
+│   └── sample_emails/                      # Example daily log-report emails from the GCP-VM-cron era
+├── src/
+│   └── megadox/
+│       ├── core/                           # Shared db, http, dates (IST), and logging helpers
+│       ├── fetchers/                       # Daily scheduled fetchers (advance_decline, price, valuation, india_vix)
+│       ├── ingestion/                      # Interactive historical backfill scripts
+│       └── notifications/
+│           └── send_log_email.py           # Emails today's IST markdown execution log as an attachment
+├── tests/
+│   └── test_core.py                        # Unit & contract tests (dates, http, db URL, email, workflows)
+├── logs/                                   # Runtime logs (gitignored)
+├── .env.example                            # Template of supported environment variables
+├── .gitignore                              # Excludes .env*, venv/, __pycache__/, logs/, etc.
+├── pyproject.toml                          # Package metadata (src/ layout)
+├── requirements.txt                        # Pinned runtime dependencies (UTF-8)
+└── README.md
 ```
 
 ### Script categories at a glance
 
-| Script | Cadence | Data Source(s) | Table |
+| Module | Cadence | Data Source(s) | Table |
 |---|---|---|---|
-| `daily_fetcher_price.py` | Daily (cron) | NSE India | `price_metadata` |
-| `data_ingestion_price.py` | On-demand / backfill | NSE India **or** NiftyIndices (user choice) | `price_metadata` |
-| `valuation_daily_fetcher.py` | Daily (cron) | NSE India | `valuation_metadata` |
-| `valuation_data_ingestion.py` | On-demand / backfill | NSE India **or** NiftyIndices (user choice) | `valuation_metadata` |
-| `adv_dec_daily_fetcher.py` | Daily (cron) | NSE India | `advance_decline_metadata` |
-| `adv_dec_ingestion.py` | On-demand / backfill | NSE India | `advance_decline_metadata` |
-| `india_vix_daily.py` | Daily (cron) | NSE India | `india_vix_metadata` |
-| `vix_historical_data_fetch.py` | On-demand / backfill | NSE India | `india_vix_metadata` |
-| `logs_email.py` | Daily (cron, after fetchers) | — | (emails a log file) |
+| `megadox.fetchers.price` | Daily (cron, Mon–Fri) | NSE India | `price_metadata` |
+| `megadox.ingestion.price` | On-demand / backfill | NSE India **or** NiftyIndices (user choice) | `price_metadata` |
+| `megadox.fetchers.valuation` | Daily (cron, Mon–Fri) | NSE India | `valuation_metadata` |
+| `megadox.ingestion.valuation` | On-demand / backfill | NSE India **or** NiftyIndices (user choice) | `valuation_metadata` |
+| `megadox.fetchers.advance_decline` | Daily (cron, Mon–Fri) | NSE India | `advance_decline_metadata` |
+| `megadox.ingestion.advance_decline` | On-demand / backfill | NSE India | `advance_decline_metadata` |
+| `megadox.fetchers.india_vix` | Daily (cron, Mon–Fri) | NSE India | `india_vix_metadata` |
+| `megadox.ingestion.india_vix` | On-demand / backfill | NSE India | `india_vix_metadata` |
+| `megadox.notifications.send_log_email` | On-demand / optional post-run | — | (emails a log file) |
 
 ---
 
@@ -251,7 +250,7 @@ CREATE TABLE india_vix_metadata (
 
 > `index_metadata` needs to be seeded with the `Trading_Index_Name` (NiftyIndices) ↔ `Index_long_name` (NSE India) mapping for every index you track before the fetchers can look up an `index_id`. The current scripts define this mapping inline (see each script's hard-coded `index_dictionary`) rather than in a single shared reference file — see the [Roadmap](#roadmap-ideas) item about consolidating it.
 
-> ⚠️ **The database host, port, and database name are hardcoded literals**, duplicated identically in every script (`daily_fetcher_price.py`, `data_ingestion_price.py`, `valuation_daily_fetcher.py`, etc.) — e.g. `f"cockroachdb://postgres:{database_password}@<cluster-host>:26257/<db-name>?sslmode=verify-full"`. Only the password is read from the environment (`database_password_cockroach_db`). This means migrating to a different CockroachDB cluster (as already happened once — see the egress-limits note below) requires a find-and-replace across every `.py` file, not a single config change. Consolidating this into one shared connection-string builder is on the [Roadmap](#roadmap-ideas).
+> ℹ️ **`src/megadox/core/db.py` now provides a centralized connection builder** (`get_database_url()` / `get_engine()`) with URL-encoded credentials and full env-var overrides (`DB_URL`, `DB_USER`, `DB_HOST`, `DB_PORT`, `DB_NAME`). The individual legacy fetcher/ingestion scripts still carry their own inline `database_engine_connection()` functions until migrated to call `core.db.get_engine()`.
 
 ---
 
@@ -267,6 +266,7 @@ cd <this-repo>
 python -m venv venv
 source venv/bin/activate        # Windows: venv\Scripts\activate
 pip install -r requirements.txt
+pip install --no-deps -e .
 ```
 
 ### 2. Provision a database
@@ -275,29 +275,39 @@ Any Postgres-wire-compatible database works; the scripts were built against **Co
 
 ### 3. Configure environment variables
 
-Create a `.env` file in the project root (see [below](#environment-variables)).
+Copy `.env.example` to `.env` in the project root and fill in your credentials (see [below](#environment-variables)).
 
-### 4. Run a script
+### 4. Verify & run a script
 
 ```bash
-python daily_fetcher_price.py
+python -m unittest discover -s tests -v
+python -m megadox.fetchers.price
 ```
 
 ---
 
 ## Environment Variables
 
-Create a `.env` file (never commit this — add it to `.gitignore`):
+Create a `.env` file from `.env.example` (never commit `.env` — it is ignored by `.gitignore`):
 
 ```dotenv
 # CockroachDB / Postgres connection
 database_password_cockroach_db=your_cockroachdb_password
 
-# Email reporting (logs_email.py) — Gmail SMTP over SSL
+# Optional overrides used by src/megadox/core/db.py
+# DB_URL=cockroachdb://postgres:password@host:26257/index_value_strategy?sslmode=verify-full
+# DB_USER=postgres
+# DB_HOST=megadox-27437.j77.aws-ap-south-1.cockroachlabs.cloud
+# DB_PORT=26257
+# DB_NAME=index_value_strategy
+
+# Email reporting (megadox.notifications.send_log_email) — Gmail SMTP over SSL
 sender_email=you@gmail.com
 receiver_email=you@gmail.com
 email_app_password=your_gmail_app_password
-owner_name=your_linux_username        # used to build /home/<owner_name>/Megadox/logs/... path
+
+# Optional override for log directory (defaults to <project_root>/logs)
+# LOG_DIR=/path/to/logs
 ```
 
 > `email_app_password` must be a Gmail **App Password**, not your regular account password (Gmail requires 2FA + App Passwords for SMTP access from scripts).
@@ -308,17 +318,15 @@ owner_name=your_linux_username        # used to build /home/<owner_name>/Megadox
 
 ### Daily fetchers (designed for cron / CI)
 
-Each daily fetcher fetches the previous calendar day's data (`date.today() - timedelta(days=1)`) for every index in its hard-coded `index_dictionary`, cleans it, and inserts it.
+Each daily fetcher fetches today's IST market date (`megadox.core.dates.today_ist()`) and exits cleanly on Saturday/Sunday (`is_weekend()`), then cleans and inserts the data for every index in its `index_dictionary`.
 
 ```bash
-python daily_fetcher_price.py
-python valuation_daily_fetcher.py
-python adv_dec_daily_fetcher.py
-python india_vix_daily.py
-python logs_email.py   # optional: emails today's log file as an attachment
+python -m megadox.fetchers.price
+python -m megadox.fetchers.valuation
+python -m megadox.fetchers.advance_decline
+python -m megadox.fetchers.india_vix
+python -m megadox.notifications.send_log_email   # optional: emails today's IST log file as an attachment
 ```
-
-> ⚠️ **Only `adv_dec_daily_fetcher.py` checks the day of week and exits early on Saturday/Sunday.** `daily_fetcher_price.py`, `valuation_daily_fetcher.py`, and `india_vix_daily.py` have no such guard and will attempt to run every day — see [Known Quirks](#known-quirks--gotchas) for what actually happens when they do.
 
 **Historical GCP VM crontab** (IST) — this is what actually ran the pipeline for the project's first ~3 months, before it moved to [GitHub Actions](#cicd-github-actions). Reconstructed from real execution logs, not illustrative:
 
@@ -337,7 +345,7 @@ Note the 30-minute spacing between steps (not 5 minutes) and the `git pull` step
 These scripts prompt for input on the command line — run them manually, not via cron.
 
 ```bash
-python data_ingestion_price.py
+python -m megadox.ingestion.price
 ```
 ```
 Enter Index ID: 3
@@ -356,11 +364,11 @@ The script then walks the date range in rolling 30-day windows (NSE India's hist
 Same day/month-range pattern applies to:
 
 ```bash
-python valuation_data_ingestion.py
-python vix_historical_data_fetch.py
+python -m megadox.ingestion.valuation
+python -m megadox.ingestion.india_vix
 ```
 
-`adv_dec_ingestion.py` prompts for a **month range** instead of exact days, and pulls exclusively from NSE India's monthly advance/decline endpoint (no NiftyIndices option, no data-source prompt):
+`python -m megadox.ingestion.advance_decline` prompts for a **month range** instead of exact days, and pulls exclusively from NSE India's monthly advance/decline endpoint (no NiftyIndices option, no data-source prompt):
 
 ```
 Enter Starting Month (First Three Letters of Month): JAN
@@ -373,22 +381,23 @@ Enter Ending Year: 2024
 
 ## CI/CD (GitHub Actions)
 
-Two scheduled workflows in `.github/workflows/` run the daily fetchers on GitHub-hosted runners, independent of any local cron setup:
+Three workflows in `.github/workflows/` run the daily fetchers and CI checks on GitHub-hosted runners:
 
-| Workflow file | Name | Scripts run (in order) |
+| Workflow file | Name | Modules run (in order) |
 |---|---|---|
-| `price_valuation_india_vix.yml` | Daily Price, Valuation and India Vix Database Updater | `daily_fetcher_price.py` → `valuation_daily_fetcher.py` → `india_vix_daily.py` |
-| `advance_decline.yml` | Daily Advance Decline Database Updater | `adv_dec_daily_fetcher.py` |
+| `price_valuation_india_vix.yml` | Daily Price, Valuation and India Vix Database Updater | `megadox.fetchers.price` → `megadox.fetchers.valuation` → `megadox.fetchers.india_vix` |
+| `advance_decline.yml` | Daily Advance Decline Database Updater | `megadox.fetchers.advance_decline` |
+| `ci.yml` | CI | `compileall` + `python -m unittest discover -s tests -v` on push/PR to `main` |
 
-**Trigger:** both run on `schedule: cron: '30 12 * * *'` (12:30 UTC = **18:00 IST**, every day of the week) plus `workflow_dispatch` for a manual "Run workflow" button. Note the cron has no day-of-week filter, and — unlike what might be assumed — only `adv_dec_daily_fetcher.py` actually checks for and skips weekends internally. `daily_fetcher_price.py`, `valuation_daily_fetcher.py`, and `india_vix_daily.py` have no such check, so `price_valuation_india_vix.yml` will attempt (and, per observed logs, fail on) all three of those scripts every Saturday and Sunday too. See [Known Quirks](#known-quirks--gotchas).
+**Trigger:** both updater workflows run on `schedule: cron: '30 12 * * 1-5'` (12:30 UTC = **18:00 IST**, Monday–Friday) plus `workflow_dispatch` for manual runs, with `concurrency:` blocks preventing overlapping runs. All four fetchers also guard against weekends internally via `megadox.core.dates.is_weekend(today_ist())`.
 
-**Runner setup:** `ubuntu-latest`, Python 3.13 (`actions/setup-python@v5`), dependencies installed via `pip install -r requirements.txt`, each script run with `PYTHONUNBUFFERED=1` (so logs stream live in the Actions UI instead of buffering).
+**Runner setup:** `ubuntu-latest`, Python 3.13 (`actions/setup-python@v5`), dependencies installed via `pip install -r requirements.txt` followed by `pip install --no-deps -e .`, each script run with `PYTHONUNBUFFERED=1`.
 
-**Secrets required:** only `DATABASE_PASSWORD_COCKROACH_DB`, injected as the `database_password_cockroach_db` environment variable for every script step. Set this under **Settings → Secrets and variables → Actions** in the GitHub repo.
+**Secrets required:** `DATABASE_PASSWORD_COCKROACH_DB`, injected as the `database_password_cockroach_db` environment variable for every fetcher step. Set this under **Settings → Secrets and variables → Actions** in the GitHub repo.
 
 **Gaps to be aware of:**
-- Neither workflow calls `logs_email.py` — this used to run routinely when the project was deployed on a GCP VM; see [Logging & Email Reports](#logging--email-reports) for the migration history and what's needed to bring it back on Actions.
-- The two historical-ingestion families (`data_ingestion_price.py`, `valuation_data_ingestion.py`, `vix_historical_data_fetch.py`, `adv_dec_ingestion.py`) are **not** wired into any workflow — they're interactive scripts and still need to be run manually.
+- Neither updater workflow invokes `megadox.notifications.send_log_email` yet — see [Logging & Email Reports](#logging--email-reports) for what's needed to enable it.
+- The historical-ingestion scripts (`megadox.ingestion.*`) are interactive and not wired into any workflow.
 - Because both workflows schedule for the exact same time (12:30 UTC) and hit the same CockroachDB instance, watch for connection-pool contention if your plan has a low concurrent-connection limit.
 - GitHub-hosted runners share well-known IP ranges; if NSE's anti-bot layer starts throttling Actions runs more than a local/VPS cron job, that's a likely cause.
 
@@ -427,19 +436,18 @@ These notes exist purely to explain *why* the payload-construction code in `data
 ## Logging & Email Reports
 
 - All fetch/ingestion scripts use Python's `logging` module with a boxed, human-readable console format (`╔══╗` banners, `┌──┐` sections) rather than default log lines, so logs read cleanly when redirected to a file.
-- `logs_email.py` looks for `/home/<owner_name>/Megadox/logs/fetch_log_<dd-mm-yyyy>.md` (today's date) and emails it as an attachment via Gmail SMTP over SSL (port 465), using an App Password. If the file isn't found, it still sends the email without an attachment rather than failing.
+- `src/megadox/notifications/send_log_email.py` resolves `<project_root>/logs/fetch_log_<dd-mm-yyyy>.md` using today's IST date (overridable via `LOG_DIR`), validates required email env vars (`sender_email`, `receiver_email`, `email_app_password`), and emails the log as an attachment via Gmail SMTP over SSL (port 465). If the file isn't found, it still sends the email without an attachment; missing credentials or SMTP/SSL errors return exit code `1`.
 
 ### History: GCP VM → GitHub Actions migration broke the email step
 
-For roughly the first three months of this project, the daily scripts ran on a **Google Cloud Platform VM instance** via a real crontab (the same pattern shown in [Usage](#usage)), with `logs_email.py` running routinely as the last step — the `Sample_Emails/` folder holds examples of what those daily reports looked like.
+For roughly the first three months of this project, the daily scripts ran on a **Google Cloud Platform VM instance** via a real crontab (the same pattern shown in [Usage](#usage)), with `logs_email.py` running routinely as the last step — the `docs/sample_emails/` folder holds examples of what those daily reports looked like.
 
-When execution moved to **GitHub Actions**, `logs_email.py` was **not** carried over into either workflow (see [CI/CD](#cicd-github-actions)), so the routine email report has been silently off since the migration — Actions runs successfully, but no one gets notified either way.
+When execution moved to **GitHub Actions**, the email step was **not** carried over into either workflow (see [CI/CD](#cicd-github-actions)), so the routine email report has been off since the migration.
 
 **To restore it on GitHub Actions:**
-1. Add four more repo secrets under **Settings → Secrets and variables → Actions**: `SENDER_EMAIL`, `RECEIVER_EMAIL`, `EMAIL_APP_PASSWORD`, and `OWNER_NAME`.
-2. Add a final step to both `price_valuation_india_vix.yml` and `advance_decline.yml` (or a separate workflow that runs after both, via `workflow_run`) that runs `python -u "logs_email.py"` with those four values mapped to the matching environment variables.
-3. **Check the path assumption first**: `logs_email.py` builds its log path from `/home/<owner_name>/Megadox/logs/...`, which matched the GCP VM's persistent home directory. On an `ubuntu-latest` Actions runner the equivalent path is `/home/runner/...` and the filesystem is wiped after every run, so `owner_name` will need to be set to `runner` (or the script adjusted to use a relative/`$GITHUB_WORKSPACE`-based path) for it to find the log file the fetcher steps just wrote.
-4. Make sure the fetcher steps in the same job actually write to `logs/fetch_log_<dd-mm-yyyy>.md` on the runner (e.g. via `>> logs/fetch_log_$(date +\%d-\%m-\%Y).md`) before the email step runs — steps in the same job share the runner's filesystem, but only within that one job/workflow run.
+1. Add three repo secrets under **Settings → Secrets and variables → Actions**: `SENDER_EMAIL`, `RECEIVER_EMAIL`, and `EMAIL_APP_PASSWORD`.
+2. Add a final `if: always()` step to both `price_valuation_india_vix.yml` and `advance_decline.yml` that runs `python -u -m megadox.notifications.send_log_email` with those secrets mapped to `sender_email`, `receiver_email`, and `email_app_password`.
+3. Make sure the fetcher steps in the same job tee/append output to `logs/fetch_log_$(date +\%d-\%m-\%Y).md` before the email step runs (the script already resolves `<project_root>/logs/` cleanly on both Linux and Windows).
 
 ---
 
@@ -447,27 +455,28 @@ When execution moved to **GitHub Actions**, `logs_email.py` was **not** carried 
 
 - **NSE India historical endpoints** silently return `200 OK` with empty/partial data for windows that are too wide — keep backfill windows to ~30 days at a time (already handled by the rolling-window logic).
 - **NiftyIndices' `getHistoricaldatatabletoString`** silently truncates full-year date ranges to ~3–4 months of actual data even when the request looks successful — see the note at the top of `Payload_Analysis.pdf`. Prefer NSE India for long backfills and use NiftyIndices mainly as a fallback for indices/date-ranges where NSE India has gaps.
-- **The "weekend guard" only exists in `adv_dec_daily_fetcher.py`** — it checks `datetime.today().strftime("%A")` and exits via `sys.exit()` on Saturday/Sunday, specifically because NSE's `/api/live-analysis-advance` endpoint replays Friday's numbers on non-trading days. `daily_fetcher_price.py`, `valuation_daily_fetcher.py`, and `india_vix_daily.py` have **no equivalent check** and will attempt to run every day. In practice this isn't graceful — it's a crash: two independent weekend log files (Saturday 05-Sep-2026 and Sunday 19-Jul-2026) both show all three scripts timing out identically on the very first index (`curl_cffi.requests.exceptions.Timeout` after 10 seconds) and terminating via an unhandled exception, versus a clean, fully successful run across all 135 indices on a weekday (Thursday 20-Aug-2026). Since the network call isn't wrapped in `try`/`except`, this kills the entire day's run for that script with zero rows written — not just a skipped index.
-- **Merge-safe upsert isn't universal**: `data_ingestion_price.py` and `valuation_data_ingestion.py` check the existing row's completeness before writing; `vix_historical_data_fetch.py` and `adv_dec_ingestion.py` do a plain `INSERT` with no such check and no `ON CONFLICT` clause. Re-running either of the latter two over a date range you've already ingested will likely raise a primary-key violation rather than silently updating.
-- **Database connection details are hardcoded per-script**, not centrally configured — see the note in [Database Schema](#database-schema-expected-tables). Only the password comes from `.env`/secrets.
-- **Redundant dependencies in `requirements.txt`**: `psycopg2`, `psycopg`, and `psycopg-binary` are all pinned, but only `psycopg2` is imported (and even that import appears unused directly — SQLAlchemy's CockroachDB dialect pulls it in as the underlying driver). Similarly, both `dotenv` and `python-dotenv` are pinned, though the code only ever imports `from dotenv import load_dotenv`, which is `python-dotenv`'s API. `exchange_calendars`, `korean-lunar-calendar`, `pyluach`, `reportlab`, and `pillow` aren't imported directly anywhere in the fetch/ingestion scripts — they come in transitively via `pandas_market_calendars`' support for many regional calendars.
-- **Never commit `.env`** — it holds your database password and Gmail App Password. A `.gitignore` is already present in the repo root; confirm it excludes `.env`, `venv/`, `__pycache__/`, and `logs/` before your first push.
+- **Weekend guard & IST dates**: All four daily fetchers (`megadox.fetchers.*`) now check `megadox.core.dates.is_weekend(today_ist())` and use IST dates instead of runner UTC dates, and both updater workflows run Mon–Fri only (`cron: '30 12 * * 1-5'`).
+- **Merge-safe upsert isn't universal**: `src/megadox/ingestion/price.py` and `src/megadox/ingestion/valuation.py` check the existing row's completeness before writing; `src/megadox/ingestion/india_vix.py` and `src/megadox/ingestion/advance_decline.py` do a plain `INSERT` with no `ON CONFLICT` clause.
+- **Legacy DB connection helpers**: `src/megadox/core/db.py` centralizes URL construction with `DB_URL`/`DB_HOST`/`DB_PORT`/`DB_NAME`/`DB_USER` overrides and URL-encoded credentials, though the legacy fetcher/ingestion scripts have not yet all been migrated to call it.
+- **Lean `requirements.txt`**: Trimmed to the 7 direct runtime dependencies in clean UTF-8 (no BOM) and kept in sync with `pyproject.toml`.
+- **Never commit `.env`** — `.gitignore` excludes `.env*` (except `.env.example`), `venv/`, `__pycache__/`, and runtime `logs/`.
 - **CockroachDB egress limits**: a recent commit ("Minor Improvements and DB Relocate due to Egress Limits") indicates the original CockroachDB Cloud instance hit its free-tier egress cap and the project's data source was relocated as a result. Because the connection details are hardcoded per-script (see above), that migration meant editing every file individually rather than one config value.
 
 ---
 
 ## Roadmap Ideas
 
-- [x] ~~Add a `.gitignore`~~ — present in the repo root; just confirm it stays current as new scratch files appear
-- [x] ~~Document the GitHub Actions workflow(s)~~ — see [CI/CD](#cicd-github-actions); both workflows and their trigger/secrets are now documented
-- [ ] **Fix the weekend crash**, not just a scheduling nicety: add the same day-of-week check already used in `adv_dec_daily_fetcher.py` to `daily_fetcher_price.py`, `valuation_daily_fetcher.py`, and `india_vix_daily.py` — confirmed via production logs to fail every Saturday/Sunday otherwise
-- [ ] Wrap the `session.get(...)` network calls in `try`/`except` with retry/backoff for transient timeouts, so one slow response doesn't crash the entire index loop with zero rows written for the rest of that run
-- [ ] Extend the merge-safe upsert check (or at minimum an `ON CONFLICT DO NOTHING`) to `vix_historical_data_fetch.py` and `adv_dec_ingestion.py` so re-running them over an already-ingested range doesn't raise a primary-key violation
-- [ ] Centralize the hardcoded CockroachDB host/port/database-name literal into one shared config or env var, instead of duplicating it across every script
-- [ ] Restore the daily email report on GitHub Actions — add `SENDER_EMAIL`/`RECEIVER_EMAIL`/`EMAIL_APP_PASSWORD`/`OWNER_NAME` as repo secrets, add a `logs_email.py` step to both workflows, and fix its hard-coded `/home/<owner_name>/...` path assumption for the `ubuntu-latest` runner (see [Logging & Email Reports](#logging--email-reports))
-- [ ] Move the hard-coded `index_dictionary` (repeated across the daily fetcher and ingestion scripts) into a single shared module or a DB-driven lookup, replacing the informal note in [Database Schema](#database-schema-expected-tables)
-- [ ] Clean up `requirements.txt`: drop the unused `psycopg`/`psycopg-binary` (or drop `psycopg2` if migrating to psycopg 3) and the redundant `dotenv` package
-- [ ] Add automated tests for the fetch/clean/upsert logic — there's no test suite in the repo yet
+- [x] ~~Add a `.gitignore`~~ — present and updated for `.env*`, `logs/*.md`, `logs/*.log`, build/cache artifacts
+- [x] ~~Document the GitHub Actions workflow(s)~~ — see [CI/CD](#cicd-github-actions)
+- [x] ~~Fix the weekend guard & IST dates~~ — added `is_weekend(today_ist())` to all 4 fetchers and updated cron to Mon–Fri (`30 12 * * 1-5`)
+- [x] ~~Clean up `requirements.txt` & add `pyproject.toml`~~ — trimmed to 7 direct packages in UTF-8 (no BOM) and synced with `pyproject.toml`
+- [x] ~~Add automated unit & contract tests~~ — `tests/test_core.py` + `.github/workflows/ci.yml`
+- [x] ~~Add shared DB URL builder & relative log path~~ — `src/megadox/core/db.py` and `send_log_email.py` (with `LOG_DIR` override and strict validation)
+- [ ] Migrate legacy fetcher/ingestion scripts to call `megadox.core.db.get_engine()` and `megadox.core.http` directly
+- [ ] Wrap the `session.get(...)` network calls in `try`/`except` with retry/backoff for transient timeouts, so one slow response doesn't crash the entire index loop
+- [ ] Extend the merge-safe upsert check (or `ON CONFLICT DO NOTHING`) to `src/megadox/ingestion/india_vix.py` and `src/megadox/ingestion/advance_decline.py`
+- [ ] Wire `megadox.notifications.send_log_email` as an `if: always()` step in the updater workflows once `SENDER_EMAIL`/`RECEIVER_EMAIL`/`EMAIL_APP_PASSWORD` are added to GitHub Secrets
+- [ ] Move the hard-coded `index_dictionary` into a single shared module or DB-driven lookup
 - [ ] Document the current database provider/plan in [Setup](#setup) now that the project has moved once already due to egress limits, so the next migration is a config change, not a rewrite
 - [ ] Decide the fate of `price_data_source_metadata` and `valuation_data_source_metadata` — both exist in the live schema with 0 rows and no script writes to them; either wire them up to record which upstream source (NSE India vs. NiftyIndices) supplied each row, or drop them to avoid schema drift (see [Database Schema](#database-schema-expected-tables))
 - [ ] Containerize (`Dockerfile` + `docker-compose.yml`) for easier deployment alongside the existing GitHub Actions workflow
