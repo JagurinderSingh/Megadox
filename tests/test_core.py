@@ -95,6 +95,17 @@ class TestCoreDbUrl(unittest.TestCase):
         ):
             self.assertIn("p%40ss%2Fw%3Ard", db.get_database_url())
 
+    def test_verify_full_includes_sslrootcert(self) -> None:
+        db = self._import_db()
+        with mock.patch.dict(
+            os.environ,
+            {"database_password_cockroach_db": "s3cr3t", "DB_SSLROOTCERT": "system"},
+            clear=True,
+        ):
+            url = db.get_database_url()
+            self.assertIn("sslmode=verify-full", url)
+            self.assertIn("sslrootcert=system", url)
+
     def test_sqlite_engine_select_one(self) -> None:
         db = self._import_db()
         from sqlalchemy import text
