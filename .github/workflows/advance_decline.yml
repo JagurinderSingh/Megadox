@@ -35,4 +35,4 @@ jobs:
           PYTHONUNBUFFERED: "1"
           database_password_cockroach_db: ${{ secrets.DATABASE_PASSWORD_COCKROACH_DB }}
         run: |
-          python -u "adv_dec_daily_fetcher.py"
+          PYTHONPATH=src python -u -m megadox.fetchers.advance_decline

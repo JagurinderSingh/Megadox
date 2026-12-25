@@ -1,8 +1,26 @@
-# Files Ignored
+# Environment & secrets
 .env
-.venv
-venv
-tempCodeRunnerFile.py
+.env.*
+!.env.example
+
+# Virtual environments
+.venv/
+venv/
+
+# Python cache & build artifacts
 __pycache__/
-.vscode
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Runtime logs
+logs/*.md
+logs/*.log
+
+# IDE & OS files
+.vscode/
+.DS_Store
+tempCodeRunnerFile.py
 third_party_verification.py

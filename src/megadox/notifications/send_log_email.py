@@ -6,6 +6,7 @@ from email.mime.application import MIMEApplication #Used to handle the file data
 from dotenv import load_dotenv
 import os
 from datetime import date
+from pathlib import Path
 
 today_date = date.today() #date datatype along with the format of YYYY-MM-DD
 
@@ -32,8 +33,9 @@ body_text = "This is an automated Email from the Megadox for notification regard
 message.attach(MIMEText(body_text, "plain")) #Converts Python String to formatted strcuctured email text to be put inside the email and puts it there
 
 #Reading the file with the help of file path
-owner_name = os.getenv("owner_name")
-file_path = f"/home/{owner_name}/Megadox/logs/fetch_log_{formatted_date}.md"
+project_root = Path(__file__).resolve().parents[3]
+log_dir = Path(os.getenv("LOG_DIR", project_root / "logs"))
+file_path = log_dir / f"fetch_log_{formatted_date}.md"
 
 try:
   with open(file_path, "rb") as f: #Opens the file in binary read mode to properly render the images and any kind of attachments
